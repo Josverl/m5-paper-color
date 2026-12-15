@@ -38,9 +38,17 @@ CheckMIM searches. UiFlow2 provides a firmware-integrated `M5.Lcd` route;
 its C bindings are [included in the vendor source](../../upstream/m5stack/uiflow-micropython/m5stack/cmodules/m5unified/m5unified_gfx.c).
 That is different from a `.py` driver for generic MicroPython.
 
-A pure-Python `machine.SPI` / `machine.Pin` implementation is a plausible first
-port. Separate initialization, pixel upload, refresh start, bounded BUSY wait,
-and sleep. Coordinate the shared SD bus and the PMIC rail.
+Keep the panel implementation in C/C++, preferably through a thin external
+MicroPython binding around the existing M5GFX driver. Do not port the protocol
+to Python. Separate initialization, pixel upload, refresh start, bounded BUSY
+completion and sleep; coordinate the shared SD bus and PMIC rail across native
+and Python clients, not just independent SPI objects.
+
+The [optional display-framework design](../software/display-frameworks.md)
+evaluates a GUI-free drawing API, nano-gui then LVGL, and the original micro-gui
+option. It covers native buffer ownership, cooperative refresh, build options
+and the dependency-linked Beads plan; u8g2 is conditional on measured RAM need.
+No framework or native display module is implemented by this research.
 
 Memory calculations, not measured allocations:
 

@@ -21,6 +21,7 @@ verified on a physical board and what remains untested.
    [audio](peripherals/audio.md),
    [I/O and storage](peripherals/io-and-storage.md)
 5. [Driver and firmware catalog](software/drivers.md)
+   and [optional display frameworks](software/display-frameworks.md)
 6. [CheckMIM package scan](research/packages.md) and
    [search coverage, exclusions, and limitations](research/search-log.md)
 7. [Submodules, licenses, and pinned revisions](../upstream/README.md)

@@ -8,7 +8,7 @@ documentation/source inspection, not tests on this project's board.
 | Area | Existing Python / MicroPython route | Exact-chip or board C/C++ reference | Initial approach |
 | --- | --- | --- | --- |
 | Power | UiFlow2 `driver/m5pm1.py` | M5PM1 and M5Unified | Evaluate extraction of Python driver first |
-| Display | UiFlow2 `M5.Lcd`, firmware-integrated | M5GFX `Panel_ED2208` | Port protocol to Python if generic firmware is desired |
+| Display | GUI-free `framebuf`, optional nano-gui then LVGL; UiFlow2 `M5.Lcd` is firmware-specific | M5GFX `Panel_ED2208` | Qualify a native C/C++ binding; keep protocol and conversion native |
 | SHT40 | UiFlow2 `driver/sht4x.py`; GitLab/Codeberg alternatives | Sensirion `embedded-i2c-sht4x` | Reuse low-level Python, validate dependencies and CRC |
 | RX8130CE | Codeberg `rx8130ce-micropython` | M5Unified `RX8130_Class` | Inspect import/API caveats, then test on board |
 | ES8311 playback | Third-party Python candidate; UiFlow2 native services | M5Unified PaperColor speaker callback | Adapt board power/pins/clocking before importing |
@@ -45,8 +45,8 @@ Paths, license qualifications, and exact commits are maintained in the
 
 ## Packaging implications
 
-1. **Filesystem `.py`:** preferred first step for I2C register drivers and
-   a basic SPI display implementation.
+1. **Filesystem `.py`:** preferred first step for I2C register drivers and thin
+   optional GUI adapters, not the ED2208 protocol implementation.
 2. **Bytecode `.mpy`:** compile for the target MicroPython bytecode version;
    this is not automatically portable across all firmware releases.
 3. **ROMFS / frozen Python:** deployment options for Python modules, subject
@@ -57,6 +57,12 @@ Paths, license qualifications, and exact commits are maintained in the
    call any firmware symbol. The dynamic runtime has explicit limitations.
 5. **Built-in external C/C++ module:** appropriate when DMA, RTOS integration,
    or vendor libraries require services not exported to dynamic native modules.
+   This is the planned display-backend route. LVGL additionally requires an
+   opt-in native binding build; nano-gui can use ROMFS after backend installation.
+
+See the [optional display-framework research and design](display-frameworks.md)
+for source evidence, memory trade-offs and the native/framebuffer/nano-gui/LVGL
+delivery gates, with micro-gui as a secondary option and u8g2 conditional on RAM.
 
 References: [MicroPython packages](https://docs.micropython.org/en/latest/reference/packages.html),
 [`.mpy` compatibility](https://docs.micropython.org/en/latest/reference/mpyfiles.html),
