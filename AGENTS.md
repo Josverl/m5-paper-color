@@ -19,7 +19,8 @@
   Keep modules small and compatible with the target runtime, not just CPython.
 - Keep ROMFS build and deployment independent of firmware flashing. Do not
   rebuild or reflash firmware when a ROMFS update is sufficient.
-- Prefer straightforward, documented commands and friendly defaults. Avoid
+- Prefer straightforward, documented commands and default argument values that
+  match the existing project configuration; do not invent new defaults. Avoid
   wrapper chains, speculative fallbacks, and dense shell or Python one-liners.
 
 ## Verification
