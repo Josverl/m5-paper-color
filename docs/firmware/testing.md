@@ -26,9 +26,14 @@ internal RTC during its RTC test, and exercises the `mp-test`/`mp-test2` NVS
 namespaces. Their namespace entries can remain after the tests. Do not treat
 this as a zero-side-effect certification run on an application device.
 
-The project provides a constants-only `papercolor` module in ROMFS, **not**
-integrated peripheral drivers. The I2C tests are small protocol-level hardware
-checks; passing them does not validate any candidate driver's API or behavior.
+The project provides a `papercolor` module in ROMFS with board constants and a
+lazy `Board` resource manager, but no integrated peripheral drivers. The I2C
+tests are small protocol-level hardware checks; passing them does not validate
+any candidate driver's API or behavior.
+
+Host tests under `tests/host/test_papercolor.py` verify lazy bus creation,
+shared-object reuse, dependency injection and owned-only cleanup. They use fake
+machine resources and do not access hardware.
 
 ## Prerequisites
 

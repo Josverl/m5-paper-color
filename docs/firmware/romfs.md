@@ -30,6 +30,25 @@ ROMFS copy. To switch to the ROMFS version, rebuild and flash the firmware once
 then deploy ROMFS. Later changes to
 `papercolor` only require ROMFS deployment.
 
+The `papercolor` module preserves the board constants and provides a lazy
+shared `Board` integration:
+
+```python
+import papercolor
+
+board = papercolor.Board()
+sensor_i2c = board.i2c()
+clock_i2c = board.i2c()  # same object, without bus reinitialization
+```
+
+`papercolor.i2c()` and `papercolor.spi()` use a module-level board instance.
+Pass existing bus or power objects to `Board(...)` when another owner controls
+their lifecycle. An injected resource is reused but never released by
+`board.close()`. Resources created by the board factories are deinitialized
+by `close()`; module import creates no bus and changes no GPIO or power rail.
+A power controller is available only after injection or a `power_factory` is
+provided.
+
 The firmware build supplies `lib/micropython/mpy-cross/build/mpy-cross` for
 optional compilation from the pinned MicroPython source. Any supplied `.mpy`
 must be compatible with the target firmware and architecture. Record driver
