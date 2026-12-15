@@ -5,7 +5,10 @@ description: Use when working in a repository that uses bd or Beads for durable 
 
 # Beads
 
-Use Beads as the shared project task system. Local plans, scratch files, and personal memories are useful, but they are not the durable source of truth for project work.
+Use Beads (`bd`) for durable project tasks, dependencies, blockers, and shared
+project memory. Task tracking supports implementation; it must not dominate it.
+Follow the repository's `AGENTS.md` and the user's current instructions for
+approval, verification, and commits.
 
 ## First Step
 
@@ -69,7 +72,30 @@ Use Beads for:
 - work that must survive thread reset, compaction, or handoff
 - status that another person or agent should be able to resume
 
-Use agent-local planning tools only for the current turn's execution checklist. Do not treat them as shared project state.
+Keep transient execution details out of durable task records. Do not create
+parallel task lists or ad hoc memory files.
+
+## Storage and Sync
+
+- Issues live in the local Dolt database at `.beads/dolt/`.
+- `.beads/issues.jsonl` is a passive export, not the source of truth or sync
+  protocol. Do not use `bd import` during normal operation.
+- Cross-machine sync uses `bd dolt pull` and `bd dolt push` through the git
+  remote's `refs/dolt/data`, separate from code under `refs/heads/*`.
+- Do not introduce third-party Dolt hosting before checking the existing remote.
+- Remote sync requires approval; a local task update does not authorize a push.
+
+See the upstream [sync concepts](https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md)
+for details.
+
+## Completion and Handoff
+
+1. Verify the actual outcome using relevant tests or build/device checks.
+2. Close completed issues with a meaningful reason; leave blocked or unverified
+   work open and record the blocker. Create follow-up issues when needed.
+3. Check `git status` and follow `AGENTS.md` for atomic commits. Beads does not
+   grant permission to stage unrelated work, push code, or sync remote data.
+4. Briefly report changes, verification, issue status, and any remaining blocker.
 
 ## Rules
 
@@ -77,4 +103,8 @@ Use agent-local planning tools only for the current turn's execution checklist. 
 - Do not use `bd edit`; it opens an interactive editor. Use `bd update` flags instead.
 - Prefer `--json` when parsing `bd` output programmatically.
 - If hooks are installed, `bd prime` may already be injected. Run it manually when context is missing.
-- Do not auto-close or mutate tasks unless the work is actually complete.
+- Inspect and claim the relevant issue before implementation; update status as
+  work progresses. Close it only when the work is actually complete.
+- Use `bd remember "insight"` for durable project knowledge, not `MEMORY.md`.
+- If a required command fails, report the exact command and error; do not claim
+  that task tracking or sync succeeded.
