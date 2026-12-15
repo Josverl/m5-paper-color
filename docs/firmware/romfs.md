@@ -1,28 +1,29 @@
-# ROMFS build
+# ROMFS build and deployment
 
 `mpremote` must be available directly on `PATH` for ROMFS build and deployment.
 
-Build the ROMFS-enabled firmware and a separate driver image:
+Build the ROMFS-enabled firmware:
 
 ```sh
 just build
-just romfs-build
 ```
 
 `just build` writes firmware to `build/M5STACK_PAPERCOLOR-romfs/`.
-`just romfs-build` packages the contents of [romfs/](../../romfs/) into
-`build/papercolor.romfs`, replacing the previous image. Put drivers in
-`romfs/lib/`; `.py` and `.mpy` files are included as-is.
+Put drivers in [romfs/lib/](../../romfs/lib/); `.py` and `.mpy` files are
+included as-is.
 
 To replace ROMFS on a board already running compatible firmware:
 
 ```sh
-just romfs-deploy /dev/ttyACM0
+just romfs
 ```
 
-Identify the board and back up any needed existing ROMFS content first.
-Deployment replaces the partition; `mpremote` checks that the image fits.
-Soft-reset the board afterwards to mount the new image.
+By default, `mpremote` selects the first available USB serial port. To select a
+specific board, use `just romfs /dev/ttyACM0` instead. Identify the board and
+back up any needed existing ROMFS content first.
+The recipe builds an image from [romfs/](../../romfs/) and deploys it directly,
+replacing the partition; `mpremote` checks that the image fits. Soft-reset the
+board afterwards to mount the new image. This does not reflash firmware.
 
 The firmware build supplies `lib/micropython/mpy-cross/build/mpy-cross` for
 optional compilation from the pinned MicroPython source. Any supplied `.mpy`
@@ -36,7 +37,7 @@ The [partition table](../../boards/M5STACK_PAPERCOLOR/partitions.csv) reserves
 `just flash PORT I_HAVE_BACKED_UP_AND_APPROVE_PARTITION_MIGRATION` writes the
 firmware only; it does not erase the VFS or deploy ROMFS.
 
-**Builds do not flash or change the device.** This new VFS location is
+**The firmware build does not flash or change the device.** This new VFS location is
 incompatible with the previously flashed layout. Before any future flash,
 back up the current device and review the migration and recovery procedure:
 writing firmware alone does not erase or initialize old filesystem data and

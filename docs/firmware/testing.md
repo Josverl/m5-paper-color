@@ -48,16 +48,16 @@ The verified host used CPython **3.14.4**, pyserial **3.5**, mpremote **1.29.0**
 and just **1.58.0**.
 
 The upstream tests require `unittest` on the board. It was missing on the clean
-baseline. Install it explicitly from the **local pinned** micropython-lib source:
+baseline. Install it explicitly with `mpremote mip`:
 
 ```sh
 mpremote connect list
 just test-setup /dev/ttyACM0
 ```
 
-`test-setup` creates `/lib` if needed and installs/replaces only
-`/lib/unittest.py`. It does not fetch packages or freeze additional firmware
-modules. Review/back up an existing file at that path before invoking it.
+`test-setup` downloads `unittest` from the default MicroPython package index and
+installs it on the board. Review and back up any existing installation before
+invoking it. It does not change the firmware.
 
 ## Recipes
 
@@ -67,18 +67,18 @@ The repository [justfile](../../justfile) contains:
 | --- | --- |
 | `just build` | Container build through the existing Makefile, four jobs |
 | `just build 2` | The same build with two jobs |
-| `just romfs-build` | Build the staged ROMFS image without accessing the board |
-| `just romfs-deploy PORT` | Replace ROMFS with the staged files using mpremote |
+| `just romfs [PORT]` | Build and deploy ROMFS from the staged files using mpremote |
 | `just flash PORT ACK` | Verify and write firmware; migration acknowledgement required |
 | `just erase-flash PORT` | **Destructive**, explicitly erase the selected board's entire flash |
 | `just leave-bootloader PORT` | Supported watchdog reset out of ROM download mode |
-| `just test-setup PORT` | Install the pinned local test dependency |
+| `just test-setup PORT` | Install the unittest package with mpremote mip |
 | `just test-upstream PORT` | Upstream default stable suite with safety exclusions |
 | `just test-board PORT` | Board-specific integration tests |
 | `just test PORT` | Run both suites sequentially; stop on failure |
 
-`PORT` is a required argument, not a discovery pattern. For this device the
-verified port was `/dev/ttyACM0`; enumerate and identify it again after resets.
+`PORT` is required except for `romfs`, which defaults to `mpremote`'s automatic
+port selection. For this device the verified port was `/dev/ttyACM0`; enumerate
+and identify it again after resets.
 Use `just --dry-run flash PORT ACK` to inspect commands without executing them.
 Build and flash are never dependencies of a test recipe.
 
