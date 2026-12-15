@@ -169,12 +169,40 @@ c_module("$(BOARD_DIR)/../../src/cmodules/my_driver")
 Use the
 [upstream user-C-module example](../../lib/micropython/examples/usercmodule/cexample)
 and [C module documentation](https://docs.micropython.org/en/latest/develop/cmodules.html).
-No dummy C module is compiled into this baseline.
 
 Changing the manifest's C modules or SDK defaults can require CMake
 reconfiguration. Preserve an existing build before experimenting; use a new
 build directory when changing the toolchain/source configuration rather than
 relying on a stale cache.
+
+### ED2208 native build spike
+
+The board manifest includes
+[ed2208_native](../../boards/M5STACK_PAPERCOLOR/ed2208_native), which compiles
+the pinned M5GFX `Panel_ED2208` and ESP32 `Bus_SPI` implementation through
+small C/C++ hubs. It excludes UiFlow2, M5Unified, broad M5GFX panel/font/UI
+sources, and exposes no allocator, init, upload, refresh or sleep operation.
+Its `contract()` result documents 400 x 600 geometry, 120,000 packed target
+bytes, SPI2, 4 MHz and the exact display pins; its final readiness flag is
+`False`.
+
+On 2026-12-16, `python3 scripts/build_firmware.py 4` succeeded in the pinned
+IDF 5.5.6 container. The merged image SHA-256 was
+`c0853994d3bc05933f4ca901a9d29121e0fb3d3ee59a7bed57d85b6d13ddcdd0`.
+The 1,786,240-byte application left 1,359,488 bytes in the 3 MiB partition.
+Generated C/QSTR/module definitions and both ED2208 and SPI object files were
+verified. This image was not flashed.
+
+The selected contract is native ownership of any packed buffer, one SPI2 owner
+shared with SD, split `init`/upload/refresh-start/BUSY/status/sleep/close
+operations, and PYG0 power retention until completion or explicit timeout
+cleanup. The current M5GFX BGR888 route remains a 720,000-byte retained-buffer
+reference; the 120,000-byte packed backend is a target, not implemented by
+this build.
+
+`make firmware` initially stopped because unrelated `pyproject.toml` changes
+made `uv.lock` stale. The underlying standard-library-only build script above
+was run directly; neither dependency file was changed.
 
 ## Updating the pinned source
 
