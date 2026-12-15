@@ -6,3 +6,58 @@ dependencies = [
     "esptool==5.4.0",
     "pyserial==3.5",
 ]
+
+[tool.pyright]
+include = ["src","romfs"]
+extraPaths = ["src/lib","romfs/lib"]
+ignore = ["**/typings"]
+exclude = [
+    ".*",
+    "__*",
+    "**/typings", 
+    "**/node_modules", 
+    "**/__pycache__", 
+    ".venv",
+]
+
+typeCheckingMode = "standard"
+stubPath = "typings"
+typeshedPath = "typings"
+pythonVersion = "3.9"
+pythonPlatform = "Linux"
+
+reportMissingModuleSource = "none"
+
+[tool.ruff]
+line-length = 140
+target-version = "py39"
+builtins = ["ptr", "ptr8", "ptr16", "ptr32", "uint", "micropython", "const"]
+extend-exclude = ["typings"]
+
+[tool.ruff.lint]
+extend-select = ["PYI"]
+
+[tool.ty.environment]
+python-version = "3.9"
+python-platform = "linux"
+extra-paths = ["typings"]
+typeshed = "./typings-stdlib"  # This is a workaround for: https://github.com/astral-sh/ty/issues/523
+
+[tool.ty.rules]
+# MicroPython stubs deliberately mark port-specific and legacy APIs deprecated.
+deprecated = "ignore"
+
+[tool.ty.src]
+include = ["src","romfs"]
+exclude = [
+    ".*",
+    "__*",
+    "typings/**",
+]
+
+[project.optional-dependencies]
+# install to folder typings
+# uv pip install -r pyproject.toml --extra stubs --target typings
+stubs = [
+  "micropython-esp32-esp32_generic_s3-stubs==1.29.0.*"
+]
