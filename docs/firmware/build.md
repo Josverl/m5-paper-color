@@ -210,6 +210,17 @@ BIN but rejects the external board ID during flashing because it is absent from
 its board catalog; use esptool directly rather than pretending this is a generic
 board.
 
+On 2026-12-16, isolated host probes reproduced the catalog rejection in the
+installed **1.29.1b1** code and the checksum-verified PyPI **1.29.4** wheel's
+worklist function. In both, an unknown custom ESP32 board produces a task without
+firmware before local custom-firmware lookup is attempted; known-board controls
+do reach that lookup. The
+[upstream task-construction path](https://github.com/Josverl/mpflash/blob/63dd09d9cb4ce4c45211d06ce26b206ded91c89e/mpflash/flash/worklist.py)
+still requires catalog membership first. These four isolated probes used fake
+board/catalog/firmware collaborators, not the full CLI or a connected device.
+They establish the lookup-order defect, not successful flashing with either
+version. An upstream fix remains outstanding in Beads `m5paco-avh`.
+
 Only the merged `firmware.bin` belongs at `0x0`. The `keep` flash options
 preserve the image headers. The flash recipe does not erase the filesystem.
 On the tested board, flashing from running MicroPython failed during USB reset.
