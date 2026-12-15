@@ -18,6 +18,9 @@ proof of board compatibility or an exhaustive list of MicroPython code.
 | [neopixel](https://checkmim.com/?q=neopixel) | Official [neopixel](https://checkmim.com/packages/neopixel), plus grid/examples/framebuffer packages | Use the simple driver or built-in firmware module; two LEDs do not require a grid library |
 | [infrared](https://checkmim.com/?q=infrared) | No indexed package for this query | Independent forge search found `micropython_ir`; this query does not rule out differently named entries |
 
+Refreshed on **2026-12-15**: `sht4` still returned one result, and the
+`MicroPython_SHT4X` entry remains MIT but marked archived and deprecated.
+
 ## Source traceability
 
 - CheckMIM SHT4x points to

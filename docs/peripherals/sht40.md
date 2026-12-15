@@ -23,6 +23,24 @@ The vendor's [hardware wrapper](../../upstream/m5stack/uiflow-micropython/m5stac
 is distinct from the lower-level driver. Prefer the latter when avoiding
 firmware-specific convenience APIs.
 
+The ROMFS `sht4x` module keeps that low-level behavior without UiFlow
+dependencies:
+
+```python
+import papercolor
+from sht4x import SHT4X
+
+sensor = SHT4X(papercolor.i2c())
+temperature, humidity = sensor.measure()
+```
+
+Construction has no I2C side effect. Each reading uses one command and one
+read, checks both CRC bytes, and reports I2C address failures without retries.
+Heater measurements require `allow_heater=True`; only datasheet commands are
+accepted, and this driver instance enforces 90% off-time after each command
+to stay below the 10% duty-cycle limit. Lifetime duty remains the application's
+responsibility across resets.
+
 ## Porting and validation notes
 
 The UiFlow2 low-level source uses a supplied I2C object and has an optional

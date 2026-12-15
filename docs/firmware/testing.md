@@ -146,6 +146,7 @@ Test scripts are executed from the host, not installed as application files.
 | Test | Required observation and side effects |
 | --- | --- |
 | [SHT40 measurement](../../tests/board/test_i2c.py) | Obtain a non-heated high-precision measurement, validate response CRCs, and check operating temperature range |
+| SHT4x driver | Public nonheated measurement and serial API; host fakes cover bad CRC, missing sensor and explicit heater gating; real-board reading returned 21.934 °C and 51.408% RH |
 | [RX8130 progression](../../tests/board/test_i2c.py) | BCD seconds advance across a 1.2-second interval; explicitly skip if voltage-loss or STOP flags make the clock unconfigured |
 | A/B/C buttons | Interactive press, release, bounce filtering and 500 ms hold events; the host fake-pin suite covers state-machine edge cases without hardware access |
 | M5PM1 status and RGB rail | Read identity/source/configuration, toggle the RGB LDO, verify the PMIC reports the requested state, and restore the exact original register |
