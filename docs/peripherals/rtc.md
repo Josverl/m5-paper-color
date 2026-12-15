@@ -31,6 +31,24 @@ Source caveats at the pinned revision:
 
 These are observations, not changes made to the upstream submodule.
 
+The ROMFS `rx8130` driver extracts the necessary BCD conversion and alarm
+sequence without constructor writes or backup-power changes:
+
+```python
+import papercolor
+from rx8130 import RX8130
+
+clock = RX8130(papercolor.i2c())
+if clock.is_valid():
+    print(clock.datetime())
+```
+
+`set_datetime(...)` is explicit, supports 2000–2099, temporarily sets STOP,
+clears only the voltage-loss flag after writing the complete time, and restores
+the prior STOP policy. Control Register 1 is never written by this module, so
+backup charging cannot be changed. Alarm programming disables AIE first and
+enables it only after all date/time and flag writes succeed.
+
 ## Bring-up requirements
 
 Read and preserve validity/voltage flags; distinguish invalid time from a
