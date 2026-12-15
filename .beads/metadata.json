@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "m5_paper_color",
+  "project_id": "6a7927dd-1935-4a26-9635-9e73d5c43605"
+}
