@@ -1,5 +1,7 @@
 # ROMFS build
 
+`mpremote` must be available directly on `PATH` for ROMFS build and deployment.
+
 Build the ROMFS-enabled firmware and a separate driver image:
 
 ```sh

@@ -41,6 +41,9 @@ checks; passing them does not validate any candidate driver's API or behavior.
   `micropython-lib` dependency initialized by the firmware build.
 - Exclusive access to the selected serial port.
 
+`mpremote` must be directly available on `PATH`; recipes do not install it or
+fall back to `uv run`, `uvx`, or another invocation.
+
 The verified host used CPython **3.14.4**, pyserial **3.5**, mpremote **1.29.0**,
 and just **1.58.0**.
 

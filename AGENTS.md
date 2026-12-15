@@ -23,6 +23,12 @@ bd close <id>         # Complete work
 bd dolt push          # Push beads data to remote
 ```
 
+## Host tools
+
+`mpremote` must be available directly on `PATH`. Invoke it as `mpremote`, not
+through `uv run`, `uvx`, or another fallback. If it is unavailable, report the
+missing requirement instead of installing it or working around it.
+
 ## Non-Interactive Shell Commands
 
 **ALWAYS use non-interactive flags** with file operations to avoid hanging on confirmation prompts.
