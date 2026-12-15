@@ -9,8 +9,7 @@ just build
 ```
 
 `just build` writes firmware to `build/M5STACK_PAPERCOLOR-romfs/`.
-Put drivers in [romfs/lib/](../../romfs/lib/); `.py` and `.mpy` files are
-included as-is.
+Put drivers in [romfs/lib/](../../romfs/lib/).
 
 To replace ROMFS on a board already running compatible firmware:
 
@@ -19,30 +18,33 @@ just romfs
 ```
 
 By default, `mpremote` selects the first available USB serial port. To select a
-specific board, use `just romfs /dev/ttyACM0` instead. Identify the board and
-back up any needed existing ROMFS content first.
+specific board, use `just romfs /dev/ttyACM0` instead. Identify the board first.
 The recipe builds an image from [romfs/](../../romfs/) and deploys it directly,
 replacing the partition; `mpremote` checks that the image fits. Soft-reset the
 board afterwards to mount the new image. This does not reflash firmware.
+`just romfs` compiles `.py` files when `mpy_cross` is available to `mpremote`;
+use `just romfs-py` to deploy source files without compilation.
+
+Older firmware has a frozen `papercolor` module, which takes precedence over the
+ROMFS copy. To switch to the ROMFS version, rebuild and flash the firmware once
+then deploy ROMFS. Later changes to
+`papercolor` only require ROMFS deployment.
 
 The firmware build supplies `lib/micropython/mpy-cross/build/mpy-cross` for
 optional compilation from the pinned MicroPython source. Any supplied `.mpy`
 must be compatible with the target firmware and architecture. Record driver
-source and license information, and avoid names that duplicate frozen modules
-such as `papercolor`.
+source and license information, and avoid names that duplicate frozen modules.
 
 The [partition table](../../boards/M5STACK_PAPERCOLOR/partitions.csv) reserves
 3 MiB for the application, 1 MiB for ROMFS, and the remaining space from
 `0x410000` for writable VFS, preserving the NVS and PHY offsets.
-`just flash PORT I_HAVE_BACKED_UP_AND_APPROVE_PARTITION_MIGRATION` writes the
-firmware only; it does not erase the VFS or deploy ROMFS.
+`just flash PORT` writes the firmware only; it does not erase the VFS or deploy
+ROMFS.
 
 **The firmware build does not flash or change the device.** This new VFS location is
-incompatible with the previously flashed layout. Before any future flash,
-back up the current device and review the migration and recovery procedure:
-writing firmware alone does not erase or initialize old filesystem data and
-can prevent USB from starting. An erase destroys existing firmware, settings
-and files.
+incompatible with the previously flashed layout. Writing firmware alone does
+not erase or initialize old filesystem data and can prevent USB from starting.
+An erase destroys existing firmware, settings and files.
 
 On the PaperColor, the firmware and image were flashed after a full backup and
 erase. ROMFS mounted at `/rom`; source and pinned-compiler bytecode imported

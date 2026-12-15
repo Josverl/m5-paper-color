@@ -25,9 +25,8 @@ The upstream suite uses RAM-backed filesystem fixtures, changes the ESP32's
 internal RTC during its RTC test, and exercises the `mp-test`/`mp-test2` NVS
 namespaces. Their namespace entries can remain after the tests. Do not treat
 this as a zero-side-effect certification run on an application device.
-Back up valuable files/settings first.
 
-The current firmware has a frozen constants-only `papercolor` module, **not**
+The project provides a constants-only `papercolor` module in ROMFS, **not**
 integrated peripheral drivers. The I2C tests are small protocol-level hardware
 checks; passing them does not validate any candidate driver's API or behavior.
 
@@ -35,6 +34,7 @@ checks; passing them does not validate any candidate driver's API or behavior.
 
 - The [built/flashed baseline](build.md), presenting as
   `PaperColor (MicroPython)` over native USB.
+- The [deployed ROMFS](romfs.md), containing the `papercolor` module.
 - `just`, `uv`, Python 3.12 or newer, and `mpremote` on `PATH`. Run `uv sync`
   to prepare `.venv` with the remaining host tools.
 - The pinned [MicroPython submodule](../../lib/micropython), including the
@@ -56,8 +56,7 @@ just test-setup /dev/ttyACM0
 ```
 
 `test-setup` downloads `unittest` from the default MicroPython package index and
-installs it on the board. Review and back up any existing installation before
-invoking it. It does not change the firmware.
+installs it on the board. It does not change the firmware.
 
 ## Recipes
 
@@ -68,7 +67,8 @@ The repository [justfile](../../justfile) contains:
 | `just build` | Container build through the existing Makefile, four jobs |
 | `just build 2` | The same build with two jobs |
 | `just romfs [PORT]` | Build and deploy ROMFS from the staged files using mpremote |
-| `just flash PORT ACK` | Verify and write firmware; migration acknowledgement required |
+| `just romfs-py [PORT]` | Build and deploy ROMFS without compiling Python files |
+| `just flash PORT` | Verify and write firmware with the board in bootloader mode |
 | `just erase-flash PORT` | **Destructive**, explicitly erase the selected board's entire flash |
 | `just leave-bootloader PORT` | Supported watchdog reset out of ROM download mode |
 | `just test-setup PORT` | Install the unittest package with mpremote mip |
@@ -76,21 +76,22 @@ The repository [justfile](../../justfile) contains:
 | `just test-board PORT` | Board-specific integration tests |
 | `just test PORT` | Run both suites sequentially; stop on failure |
 
-`PORT` is required except for `romfs`, which defaults to `mpremote`'s automatic
-port selection. For this device the verified port was `/dev/ttyACM0`; enumerate
-and identify it again after resets.
-Use `just --dry-run flash PORT ACK` to inspect commands without executing them.
+`PORT` is required except for `romfs` and `romfs-py`, which default to
+`mpremote`'s automatic port selection. For this device the verified port was
+`/dev/ttyACM0`; enumerate and identify it again after resets.
+Use `just --dry-run flash PORT` to inspect commands without executing them.
 Build and flash are never dependencies of a test recipe.
 
 The recipes use `uv` and the project's `.venv`. For example:
 
 ```sh
-just flash /dev/ttyACM0 I_HAVE_BACKED_UP_AND_APPROVE_PARTITION_MIGRATION
+just flash /dev/ttyACM0
 ```
 
 This uses esptool rather than mpflash's unsupported external board-ID flashing
-path. Read the [ROMFS layout notes](romfs.md) before flashing. Do not run
-erase as a routine test remedy.
+path. See the [build guide](build.md#first-flash-from-factory-firmware) for
+bootloader entry and the [ROMFS layout notes](romfs.md) for partition details.
+Do not run erase as a routine test remedy.
 
 ## Upstream regression coverage
 

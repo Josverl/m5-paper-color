@@ -13,9 +13,8 @@ default:
 build jobs="4":
     make firmware JOBS={{ quote(jobs) }}
 
-# The firmware partition layout requires a verified backup before migration.
-flash port acknowledgement: _firmware-checksum
-    test {{ quote(acknowledgement) }} = I_HAVE_BACKED_UP_AND_APPROVE_PARTITION_MIGRATION || { echo 'Partition migration acknowledgement required; see docs/firmware/romfs.md' >&2; exit 1; }
+# Verify and write firmware with the board in bootloader mode.
+flash port: _firmware-checksum
     esptool --chip esp32s3 --port {{ quote(port) }} write-flash --flash-mode keep --flash-size keep --flash-freq keep 0x0 {{ quote(firmware_dir / "firmware.bin") }}
 
 # Build and replace ROMFS on the selected board with the staged files.
@@ -26,7 +25,7 @@ romfs port="auto":
 romfs-py port="auto":
     mpremote connect {{ quote(port) }} resume romfs --no-mpy deploy {{ quote(romfs_dir) }}
 
-# Destructive: back up the confirmed board before explicitly invoking this.
+# Erase the selected board's entire flash. (destructive operation)
 erase-flash port:
     esptool --chip esp32s3 --port {{ quote(port) }} erase-flash
 

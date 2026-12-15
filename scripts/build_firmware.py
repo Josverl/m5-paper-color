@@ -17,6 +17,8 @@ IDF_IMAGE = (
 
 def build_in_container(jobs):
     subprocess.run(["make", "-C", "lib/micropython/mpy-cross", f"-j{jobs}"], check=True)
+    # MicroPython's manifest cache does not notice removed frozen modules.
+    (ROOT / BUILD_DIR / "frozen_content.c").unlink(missing_ok=True)
     command = [
         "make",
         "-C",

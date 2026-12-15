@@ -17,11 +17,8 @@ at `75630b4907aea736d98b12546b81199623ff4d3b`:
 
 - Core source is a submodule; board configuration stays outside it.
 - [boards/M5STACK_PAPERCOLOR](../../boards/M5STACK_PAPERCOLOR)
-  supplies hardware configuration and a manifest.
-- [src/manifest.py](../../src/manifest.py) owns project Python/C customizations.
-- The manifest preserves the ESP32 port's standard modules before adding ours.
-- New C modules use the manifest's `c_module()` facility, not a second
-  independent `USER_C_MODULES` list.
+  supplies hardware configuration and the ESP32 port's standard manifest.
+- Project Python modules are deployed separately through [ROMFS](romfs.md).
 
 Unlike the example's standalone ESP-IDF project, this repository uses the
 upstream ESP32 Makefile's supported **`BOARD_DIR`** interface. This avoids
@@ -88,7 +85,7 @@ All board build products are ignored under
 | `micropython.elf` | Debugging symbols and ELF image |
 | `sdkconfig` | Effective configuration, not just requested defaults |
 | `partition_table/partition-table.bin` | Generated partition table |
-| `frozen_content.c` | Generated frozen modules, including `papercolor` |
+| `frozen_content.c` | Generated standard frozen modules |
 | `build.log` | Full compiler/configuration log |
 | `build-info.txt` | Source commit/dirty status, project state, image digest and build time |
 | `SHA256SUMS` | SHA-256 of the merged firmware |
@@ -146,11 +143,11 @@ switches to quad mode during initialization. Check
 
 The [ROMFS partition layout](romfs.md) explicitly partitions the application,
 ROMFS and writable VFS, retaining the original NVS/PHY offsets. This layout is
-incompatible with the earlier dynamic 14 MiB filesystem. **Back up and approve
-a migration before flashing it**; merely writing the new BIN is insufficient.
-This remains a single-application baseline, not an OTA configuration.
+incompatible with the earlier dynamic 14 MiB filesystem; merely writing the
+new BIN is insufficient. This remains a single-application baseline, not an
+OTA configuration.
 
-The frozen [papercolor module](../../src/modules/papercolor.py) exposes board
+The ROMFS [papercolor module](../../romfs/lib/papercolor.py) exposes board
 pin/address constants without importing `machine`, changing GPIOs, or powering
 any peripheral. `PMIC_*` constants refer to M5PM1 GPIOs, **not** ESP32 pin numbers.
 This firmware does not yet include UiFlow2's `M5` module or tested display,
@@ -158,14 +155,12 @@ power-controller, RTC, sensor, or audio drivers.
 
 ## Add custom Python or C modules
 
-Add a Python file below [src/modules](../../src/modules), then add its
-`module()` entry to [src/manifest.py](../../src/manifest.py).
-Modules are frozen as bytecode, while filesystem `.py`/compatible `.mpy` files
-remain usable. For separately deployed ROMFS drivers, see the
-[ROMFS guide](romfs.md).
+Add Python modules to [romfs/lib](../../romfs/lib) and deploy them using the
+[ROMFS guide](romfs.md), without rebuilding the firmware.
 
 For a future C module, create a directory containing its C/C++ source and
-`micropython.cmake`, then add this to the project manifest:
+`micropython.cmake`, then add this to the
+[board manifest](../../boards/M5STACK_PAPERCOLOR/manifest.py):
 
 ```python
 c_module("$(BOARD_DIR)/../../src/cmodules/my_driver")
@@ -194,19 +189,18 @@ revision, not a moving network branch on every invocation.
 A successful build establishes compilation, generated board configuration,
 and artifact creation, **not** hardware correctness. Before a later flash:
 
-- Identify and back up the authorized board separately.
+- Identify the board.
 - Select the exact merged BIN and verify its checksum/provenance.
 - Review the partition changes and potential loss of factory firmware/data.
-- Obtain separate flashing/reset/erase approval.
-- On the board, verify identity, PSRAM, USB, and import of frozen `papercolor`
-  without a filesystem copy masking it.
+- On the board, verify identity, PSRAM, USB, and import of `papercolor` after
+  deploying ROMFS.
 
 No flashing or device access is part of `make firmware`.
 
 ### First flash from factory firmware
 
 The tested factory image and the previously flashed firmware both require a
-carefully approved migration before switching to the new ROMFS layout. See
+migration before switching to the new ROMFS layout. See
 the [ROMFS layout notes](romfs.md). An erase removes existing firmware,
 settings and files; writing a new partition table can render existing files
 inaccessible even without a whole-chip erase.
@@ -217,8 +211,11 @@ its board catalog; use esptool directly rather than pretending this is a generic
 board.
 
 Only the merged `firmware.bin` belongs at `0x0`. The `keep` flash options
-preserve the image headers. The flash recipe requires an acknowledgement but
-does not back up or erase the filesystem.
+preserve the image headers. The flash recipe does not erase the filesystem.
+On the tested board, flashing from running MicroPython failed during USB reset.
+Enter the bootloader with `mpremote connect PORT bootloader`, then reconnect the
+USB cable if necessary. Identify the bootloader port before running `just flash
+PORT`.
 
 If the chip remains in ROM download mode after writing (`waiting for download`,
 USB `303a:1001`), a supported watchdog reset successfully started this board:
