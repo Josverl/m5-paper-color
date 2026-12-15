@@ -108,3 +108,33 @@ for details.
 - Use `bd remember "insight"` for durable project knowledge, not `MEMORY.md`.
 - If a required command fails, report the exact command and error; do not claim
   that task tracking or sync succeeded.
+
+## VS Code Continuation Hook
+
+The workspace hook in `.github/hooks/beads.json` runs
+`python3 scripts/beads_continue.py` at `agentStop`. It requires `python3`, `bd`,
+and `git` on the agent host's `PATH`; Copilot CLI is not required.
+
+- Use the **Copilot** session target in a trusted workspace. Open `/hooks` and
+  confirm the workspace hook is listed. If hooks are disabled, enable
+  `chat.useHooks` in VS Code **User** settings, then start a new session.
+- The hook always requests another turn while `bd ready` contains non-epic tasks,
+  selecting by priority. It asks the agent to finish, verify, commit, and close
+  one task before claiming another; blocked work stays open.
+- This applies to every root Copilot chat in this workspace, not only task chats.
+  Run one queue worker at a time. Atomic claims protect against competing workers,
+  but the hook does not isolate simultaneous edits in the same worktree.
+- There is no task-count cap. Runtime continuation limits, cancellation, and
+  approval requirements still apply; the hook does not grant tool permissions.
+  Copilot documents an eight-consecutive-hook-continuation guard. If reached,
+  send a new prompt to resume; this hook cannot guarantee an endless run.
+- After two continued turns with unchanged ready task IDs and git `HEAD`, it
+  pauses with a warning. A new user prompt resets that session's stall counter.
+  Local counters live under ignored `build/beads-hook/`.
+- Beads, git, or state errors are reported as hook failures, not an empty queue.
+- To disable this repository hook, remove its `agentStop` entry through `/hooks`.
+  The User setting `chat.useHooks: false` disables repository hooks more broadly.
+
+Start a new chat with: "Work through ready Beads tasks one by one, following
+AGENTS.md and the beads skill." Check the hook execution in that session; a
+successful script test alone does not prove that the editor loaded it.

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "agentStop": [
+      {
+        "type": "command",
+        "command": "python3 scripts/beads_continue.py",
+        "cwd": ".",
+        "timeoutSec": 30
+      }
+    ]
+  }
+}
