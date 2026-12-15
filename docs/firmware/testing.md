@@ -48,6 +48,8 @@ machine resources and do not access hardware.
 
 `mpremote` must be directly available on `PATH`; recipes do not install it or
 fall back to `uv run`, `uvx`, or another invocation.
+Install it with ROMFS bytecode support using
+`uv tool install mpremote --with mpy-cross`.
 
 The verified host used CPython **3.14.4**, pyserial **3.5**, mpremote **1.29.0**,
 and just **1.58.0**.
@@ -145,6 +147,7 @@ Test scripts are executed from the host, not installed as application files.
 | --- | --- |
 | [SHT40 measurement](../../tests/board/test_i2c.py) | Obtain a non-heated high-precision measurement, validate response CRCs, and check operating temperature range |
 | [RX8130 progression](../../tests/board/test_i2c.py) | BCD seconds advance across a 1.2-second interval; explicitly skip if voltage-loss or STOP flags make the clock unconfigured |
+| A/B/C buttons | Interactive press, release, bounce filtering and 500 ms hold events; the host fake-pin suite covers state-machine edge cases without hardware access |
 
 I2C checks deliberately use `I2C(0)`'s board defaults at 100 kHz rather than
 supplying pins, so successful transactions also exercise the external board's

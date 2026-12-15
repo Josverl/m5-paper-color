@@ -1,6 +1,14 @@
 # ROMFS build and deployment
 
 `mpremote` must be available directly on `PATH` for ROMFS build and deployment.
+Install its ROMFS bytecode compiler extra with:
+
+```sh
+uv tool install mpremote --with mpy-cross
+```
+
+This remains a direct `mpremote` command; recipes do not use `uv run`, `uvx`,
+or another fallback.
 
 Build the ROMFS-enabled firmware:
 
@@ -49,10 +57,12 @@ by `close()`; module import creates no bus and changes no GPIO or power rail.
 A power controller is available only after injection or a `power_factory` is
 provided.
 
-The firmware build supplies `lib/micropython/mpy-cross/build/mpy-cross` for
-optional compilation from the pinned MicroPython source. Any supplied `.mpy`
-must be compatible with the target firmware and architecture. Record driver
-source and license information, and avoid names that duplicate frozen modules.
+The installed `mpy-cross` package lets `mpremote` compile `.py` drivers to
+bytecode matching its MicroPython release. The pinned firmware build also
+supplies `lib/micropython/mpy-cross/build/mpy-cross` for direct compatibility
+checks. Any supplied `.mpy` must match the target firmware and architecture.
+Record driver source and license information, and avoid names that duplicate
+frozen modules.
 
 The [partition table](../../boards/M5STACK_PAPERCOLOR/partitions.csv) reserves
 3 MiB for the application, 1 MiB for ROMFS, and the remaining space from

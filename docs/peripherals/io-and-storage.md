@@ -54,9 +54,28 @@ this is firmware-specific rather than an independently loadable Python module.
 ## Buttons and power button
 
 A = GPIO10, B = GPIO9, C = GPIO1, active-low. Standard `machine.Pin` plus
-debounce/event handling should suffice; M5Unified provides a C++ behavioral
-reference. Confirm short/long presses without blocking the application during
-the display's long refresh.
+debounce/event handling should suffice. The ROMFS `papercolor_buttons` module
+ports M5Unified's MIT-licensed 10 ms debounce and 500 ms hold behavior:
+
+```python
+from papercolor_buttons import PRESS, RELEASE
+from papercolor_buttons import Buttons
+
+buttons = Buttons()
+while True:
+    buttons.update()
+    for button in (buttons.a, buttons.b, buttons.c):
+        event = button.pop_event()
+        if event in (PRESS, RELEASE):
+            print(button.name, event)
+```
+
+GPIO IRQs feed a bounded event queue, so a short press is retained until the
+application next calls `update()`. `update()` and `pop_event()` never wait.
+Call `close()` to remove the handlers; injected pins remain owned by the
+caller. Confirm short/long presses without blocking the application during the
+display's long refresh. On the verified board, the physical **Up** control is
+A, **Down** is B, and **Top** is C.
 
 The separate power button belongs to the PMIC path. The vendor describes
 single-click power-on/reset, double-click power-off, and a long hold for download
