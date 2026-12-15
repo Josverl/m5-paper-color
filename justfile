@@ -14,16 +14,19 @@ default:
 build jobs="4":
     make firmware JOBS={{ quote(jobs) }}
 
-# Writes firmware and replaces ROMFS; the new layout requires a verified backup.
+# The firmware partition layout requires a verified backup before migration.
 flash port acknowledgement: _firmware-checksum
     test {{ quote(acknowledgement) }} = I_HAVE_BACKED_UP_AND_APPROVE_PARTITION_MIGRATION || { echo 'Partition migration acknowledgement required; see docs/firmware/romfs.md' >&2; exit 1; }
-    uv run --locked python scripts/check_romfs.py {{ quote(romfs_image) }}
-    uv run --locked esptool --chip esp32s3 --port {{ quote(port) }} write-flash --flash-mode keep --flash-size keep --flash-freq keep 0x0 {{ quote(firmware_dir / "firmware.bin") }} 0x310000 {{ quote(romfs_image) }}
+    uv run --locked esptool --chip esp32s3 --port {{ quote(port) }} write-flash --flash-mode keep --flash-size keep --flash-freq keep 0x0 {{ quote(firmware_dir / "firmware.bin") }}
 
 # Build the entire staged image as-is; .py files are not implicitly compiled.
 romfs-build:
     mkdir -p build
     uv run --locked mpremote romfs --no-mpy --output {{ quote(romfs_image) }} build {{ quote(romfs_dir) }}
+
+# Replace ROMFS on the selected board with the staged files.
+romfs-deploy port:
+    uv run --locked mpremote connect {{ quote(port) }} resume romfs --no-mpy deploy {{ quote(romfs_dir) }}
 
 # Destructive: back up the confirmed board before explicitly invoking this.
 erase-flash port:

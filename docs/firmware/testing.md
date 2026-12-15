@@ -65,7 +65,8 @@ The repository [justfile](../../justfile) contains:
 | `just build` | Container build through the existing Makefile, four jobs |
 | `just build 2` | The same build with two jobs |
 | `just romfs-build` | Build the staged ROMFS image without accessing the board |
-| `just flash PORT ACK` | Verify and write the firmware and ROMFS images; migration acknowledgement required |
+| `just romfs-deploy PORT` | Replace ROMFS with the staged files using mpremote |
+| `just flash PORT ACK` | Verify and write firmware; migration acknowledgement required |
 | `just erase-flash PORT` | **Destructive**, explicitly erase the selected board's entire flash |
 | `just leave-bootloader PORT` | Supported watchdog reset out of ROM download mode |
 | `just test-setup PORT` | Install the pinned local test dependency |
