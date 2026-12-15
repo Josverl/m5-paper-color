@@ -10,9 +10,8 @@ just romfs-build
 `just build` writes firmware to `build/M5STACK_PAPERCOLOR-romfs/`.
 `just romfs-build` packages the contents of [romfs/](../../romfs/) into
 `build/papercolor.romfs`, replacing the previous image. Put drivers in
-`romfs/lib/`; `.py` and `.mpy` files are included as-is. The image must fit
-the 1 MiB ROMFS partition. A failed size check leaves an oversized image on
-disk; do not use it.
+`romfs/lib/`; `.py` and `.mpy` files are included as-is. Flashing checks that
+the image fits the 1 MiB ROMFS partition.
 
 The firmware build supplies `lib/micropython/mpy-cross/build/mpy-cross` for
 optional compilation from the pinned MicroPython source. Any supplied `.mpy`

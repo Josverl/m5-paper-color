@@ -42,8 +42,9 @@ espressif/idf:v5.5.6@sha256:bf72fe7a15c22849a9a94147301165a545fb8905d97c176cf748
 ```
 
 The first build can download a large image, IDF components, and selected
-MicroPython submodules. No host ESP-IDF installation or Python virtual
-environment is required.
+MicroPython submodules. No host ESP-IDF installation is required. The `just`
+recipes use `uv` and the project's `.venv` for their host Python tools; run
+`uv sync` to prepare it.
 
 `mpbuild` is useful for source-tree board discovery and image selection, but
 version 1.2.0 does not discover this external board directory. The root
@@ -223,7 +224,7 @@ If the chip remains in ROM download mode after writing (`waiting for download`,
 USB `303a:1001`), a supported watchdog reset successfully started this board:
 
 ```sh
-python -m esptool --chip esp32s3 --port /dev/ttyACM0 \
+uv run --locked esptool --chip esp32s3 --port /dev/ttyACM0 \
     --before no-reset --after watchdog-reset --no-stub chip-id
 ```
 

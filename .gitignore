@@ -8,4 +8,5 @@
 
 # Local firmware build products
 /build/
+/.venv/
 __pycache__/

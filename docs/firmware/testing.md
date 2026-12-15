@@ -35,7 +35,8 @@ checks; passing them does not validate any candidate driver's API or behavior.
 
 - The [built/flashed baseline](build.md), presenting as
   `PaperColor (MicroPython)` over native USB.
-- `just`, CPython with `pyserial`, and `mpremote` in the terminal environment.
+- `just`, `uv`, and Python 3.12 or newer. Run `uv sync` to prepare `.venv`
+  with the pinned host tools.
 - The pinned [MicroPython submodule](../../lib/micropython), including the
   `micropython-lib` dependency initialized by the firmware build.
 - Exclusive access to the selected serial port.
@@ -47,7 +48,7 @@ The upstream tests require `unittest` on the board. It was missing on the clean
 baseline. Install it explicitly from the **local pinned** micropython-lib source:
 
 ```sh
-mpremote connect list
+uv run mpremote connect list
 just test-setup /dev/ttyACM0
 ```
 
@@ -74,22 +75,18 @@ The repository [justfile](../../justfile) contains:
 
 `PORT` is a required argument, not a discovery pattern. For this device the
 verified port was `/dev/ttyACM0`; enumerate and identify it again after resets.
-Use `just --dry-run flash PORT` to inspect commands without executing them.
+Use `just --dry-run flash PORT ACK` to inspect commands without executing them.
 Build and flash are never dependencies of a test recipe.
 
-`PYTHON` selects the host interpreter for the upstream test runner.
-`ESPTOOL_PYTHON` selects an interpreter containing esptool 5.x; it defaults to
-`PYTHON`/`python3`. When esptool is installed only inside mpflash's existing uv
-tool environment, for example:
+The recipes use `uv` and the project's `.venv`. For example:
 
 ```sh
-ESPTOOL_PYTHON="$HOME/.local/share/uv/tools/mpflash/bin/python" \
-    just flash /dev/ttyACM0 I_HAVE_BACKED_UP_AND_APPROVE_PARTITION_MIGRATION
+just flash /dev/ttyACM0 I_HAVE_BACKED_UP_AND_APPROVE_PARTITION_MIGRATION
 ```
 
-This avoids installing another tool or using mpflash's unsupported external
-board-ID flashing path. Read the [ROMFS layout notes](romfs.md) before
-flashing. Do not run erase as a routine test remedy.
+This uses esptool rather than mpflash's unsupported external board-ID flashing
+path. Read the [ROMFS layout notes](romfs.md) before flashing. Do not run
+erase as a routine test remedy.
 
 ## Upstream regression coverage
 
