@@ -3,7 +3,7 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 BOARD := M5STACK_PAPERCOLOR
-BUILD_DIR := build/$(BOARD)
+BUILD_DIR := build/$(BOARD)-romfs
 IDF_IMAGE := espressif/idf:v5.5.6@sha256:bf72fe7a15c22849a9a94147301165a545fb8905d97c176cf748e3e4614cac84
 JOBS ?= 4
 

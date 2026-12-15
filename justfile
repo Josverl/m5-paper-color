@@ -4,6 +4,9 @@ python := env("PYTHON", "python3")
 esptool_python := env("ESPTOOL_PYTHON", python)
 root := justfile_directory()
 results := root / "build/test-results"
+firmware_dir := root / "build/M5STACK_PAPERCOLOR-romfs"
+romfs_dir := root / "romfs"
+romfs_image := root / "build/papercolor.romfs"
 unsafe_tests := '(extmod/machine_(i2s_rate|spi_rate|uart.*|pulse|mem_backup.*)|ports/esp32/(esp32_rmt|partition_ota))\.py$'
 
 default:
@@ -13,9 +16,17 @@ default:
 build jobs="4":
     make firmware JOBS={{ quote(jobs) }}
 
-# Verify the built image before writing it. Does not erase the whole chip.
-flash port: _firmware-checksum
-    {{ quote(esptool_python) }} -m esptool --chip esp32s3 --port {{ quote(port) }} write-flash --flash-mode keep --flash-size keep --flash-freq keep 0x0 build/M5STACK_PAPERCOLOR/firmware.bin
+# Writes firmware and replaces ROMFS; the new layout requires a verified backup.
+flash port acknowledgement: _firmware-checksum
+    test {{ quote(acknowledgement) }} = I_HAVE_BACKED_UP_AND_APPROVE_PARTITION_MIGRATION || { echo 'Partition migration acknowledgement required; see docs/firmware/romfs.md' >&2; exit 1; }
+    {{ quote(python) }} -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); p.stat().st_size <= 0x100000 or sys.exit("ROMFS image exceeds partition"); p.open("rb").read(3) == b"\xd2\xcd\x31" or sys.exit("Invalid ROMFS image")' {{ quote(romfs_image) }}
+    {{ quote(esptool_python) }} -m esptool --chip esp32s3 --port {{ quote(port) }} write-flash --flash-mode keep --flash-size keep --flash-freq keep 0x0 {{ quote(firmware_dir / "firmware.bin") }} 0x310000 {{ quote(romfs_image) }}
+
+# Build the entire staged image as-is; .py files are not implicitly compiled.
+romfs-build:
+    mkdir -p build
+    mpremote romfs --no-mpy --output {{ quote(romfs_image) }} build {{ quote(romfs_dir) }}
+    {{ quote(python) }} -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); size=p.stat().st_size; size <= 0x100000 or sys.exit("ROMFS image exceeds partition"); print(f"ROMFS image: {size} / {0x100000} bytes")' {{ quote(romfs_image) }}
 
 # Destructive: back up the confirmed board before explicitly invoking this.
 erase-flash port:
@@ -43,4 +54,4 @@ test port: (test-upstream port) (test-board port)
 
 [private]
 _firmware-checksum:
-    cd build/M5STACK_PAPERCOLOR && sha256sum --check SHA256SUMS
+    cd {{ quote(firmware_dir) }} && sha256sum --check SHA256SUMS

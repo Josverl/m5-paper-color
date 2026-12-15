@@ -63,7 +63,8 @@ The repository [justfile](../../justfile) contains:
 | --- | --- |
 | `just build` | Container build through the existing Makefile, four jobs |
 | `just build 2` | The same build with two jobs |
-| `just flash PORT` | Verify `SHA256SUMS`, then write the merged image at `0x0`; no whole-chip erase |
+| `just romfs-build` | Build the staged ROMFS image without accessing the board |
+| `just flash PORT ACK` | Verify and write the firmware and ROMFS images; migration acknowledgement required |
 | `just erase-flash PORT` | **Destructive**, explicitly erase the selected board's entire flash |
 | `just leave-bootloader PORT` | Supported watchdog reset out of ROM download mode |
 | `just test-setup PORT` | Install the pinned local test dependency |
@@ -83,13 +84,12 @@ tool environment, for example:
 
 ```sh
 ESPTOOL_PYTHON="$HOME/.local/share/uv/tools/mpflash/bin/python" \
-    just flash /dev/ttyACM0
+    just flash /dev/ttyACM0 I_HAVE_BACKED_UP_AND_APPROVE_PARTITION_MIGRATION
 ```
 
 This avoids installing another tool or using mpflash's unsupported external
-board-ID flashing path. Read the [first-flash procedure](build.md#first-flash-from-factory-firmware)
-before converting factory firmware: back up, obtain erase approval, enter ROM
-download mode, erase, then flash. Do not run erase as a routine test remedy.
+board-ID flashing path. Read the [ROMFS layout notes](romfs.md) before
+flashing. Do not run erase as a routine test remedy.
 
 ## Upstream regression coverage
 

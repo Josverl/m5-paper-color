@@ -6,6 +6,8 @@
 #define MICROPY_HW_USB_CDC                  (1)
 #define MICROPY_HW_USB_PRODUCT_FS_STRING    "PaperColor (MicroPython)"
 
+#define MICROPY_VFS_ROM                     (1)
+
 #define MICROPY_HW_I2C0_SCL                 (2)
 #define MICROPY_HW_I2C0_SDA                 (3)
 #define MICROPY_HW_I2C1_SCL                 (5)
