@@ -22,11 +22,11 @@ flash port acknowledgement: _firmware-checksum
 # Build the entire staged image as-is; .py files are not implicitly compiled.
 romfs-build:
     mkdir -p build
-    uv run --locked mpremote romfs --no-mpy --output {{ quote(romfs_image) }} build {{ quote(romfs_dir) }}
+    mpremote romfs --no-mpy --output {{ quote(romfs_image) }} build {{ quote(romfs_dir) }}
 
 # Replace ROMFS on the selected board with the staged files.
 romfs-deploy port:
-    uv run --locked mpremote connect {{ quote(port) }} resume romfs --no-mpy deploy {{ quote(romfs_dir) }}
+    mpremote connect {{ quote(port) }} resume romfs --no-mpy deploy {{ quote(romfs_dir) }}
 
 # Destructive: back up the confirmed board before explicitly invoking this.
 erase-flash port:
@@ -38,7 +38,7 @@ leave-bootloader port:
 
 # Install/replace only /lib/unittest.py from the pinned local dependency.
 test-setup port:
-    uv run --locked mpremote connect {{ quote(port) }} resume run scripts/create_device_lib.py + fs cp lib/micropython/lib/micropython-lib/python-stdlib/unittest/unittest/__init__.py :/lib/unittest.py + exec "import unittest; print('unittest ready')"
+    mpremote connect {{ quote(port) }} resume run scripts/create_device_lib.py + fs cp lib/micropython/lib/micropython-lib/python-stdlib/unittest/unittest/__init__.py :/lib/unittest.py + exec "import unittest; print('unittest ready')"
 
 # Run the default upstream stable suite with board-unsafe cases excluded.
 test-upstream port:

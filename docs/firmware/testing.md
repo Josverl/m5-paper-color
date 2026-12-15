@@ -35,8 +35,8 @@ checks; passing them does not validate any candidate driver's API or behavior.
 
 - The [built/flashed baseline](build.md), presenting as
   `PaperColor (MicroPython)` over native USB.
-- `just`, `uv`, and Python 3.12 or newer. Run `uv sync` to prepare `.venv`
-  with the pinned host tools.
+- `just`, `uv`, Python 3.12 or newer, and `mpremote` on `PATH`. Run `uv sync`
+  to prepare `.venv` with the remaining host tools.
 - The pinned [MicroPython submodule](../../lib/micropython), including the
   `micropython-lib` dependency initialized by the firmware build.
 - Exclusive access to the selected serial port.
@@ -48,7 +48,7 @@ The upstream tests require `unittest` on the board. It was missing on the clean
 baseline. Install it explicitly from the **local pinned** micropython-lib source:
 
 ```sh
-uv run mpremote connect list
+mpremote connect list
 just test-setup /dev/ttyACM0
 ```
 
