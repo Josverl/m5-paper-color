@@ -37,6 +37,26 @@ both LED positions; the vendor power-guide example specifies GRB / 800 kHz.
 M5PM1's generic NeoPixel features do not imply these board LEDs are wired to a
 PMIC data output: the board's documented data signal is **ESP GPIO21**.
 
+Use the ROMFS lifecycle wrapper rather than configuring the rail and driver
+separately:
+
+```python
+import papercolor
+from papercolor_rgb import RGBLEDs
+
+leds = RGBLEDs(papercolor.power())
+leds.open()
+try:
+    leds.set(((8, 0, 0), (0, 8, 0)))
+finally:
+    leds.close()
+```
+
+`open()` supplies the LDO only after an explicit call, `set()` accepts exactly
+two RGB tuples, and the default component cap is 32. `close()` clears both
+positions, restores the supply's original state and leaves the shared M5PM1
+controller owned by the caller.
+
 ## Infrared transmitter
 
 The board exposes an emitter on GPIO48; no onboard IR receiver is listed.

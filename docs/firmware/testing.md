@@ -149,6 +149,7 @@ Test scripts are executed from the host, not installed as application files.
 | SHT4x driver | Public nonheated measurement and serial API; host fakes cover bad CRC, missing sensor and explicit heater gating; real-board reading returned 21.934 °C and 51.408% RH |
 | [RX8130 progression](../../tests/board/test_i2c.py) | BCD seconds advance across a 1.2-second interval; valid-clock bring-up was approved and verified after preserving CHGEN and unrelated alarm/control state |
 | A/B/C buttons | Interactive press, release, bounce filtering and 500 ms hold events; the host fake-pin suite covers state-machine edge cases without hardware access |
+| RGB LEDs | GRB/800 kHz wrapper displays two bounded RGB tuples; visual check confirmed position 1 red, position 2 green, then clear and exact LDO restoration |
 | M5PM1 status and RGB rail | Read identity/source/configuration, toggle the RGB LDO, verify the PMIC reports the requested state, and restore the exact original register |
 
 I2C checks deliberately use `I2C(0)`'s board defaults at 100 kHz rather than
@@ -168,7 +169,6 @@ requires its own setup and approval.
 | Spectra 6 display | Approved PMIC/EPD power sequencing, BUSY timeout, test pattern, visual color/orientation assessment and safe shutdown |
 | ES8311/ES7210 audio | Approved codec power-up, identity/register checks, known capture signal, bounded-volume playback/loopback |
 | microSD | Known card and approved SD power; dedicated test file only, never automatic formatting |
-| RGB LEDs | Approved power rail, low-brightness pattern and visual/photodiode confirmation |
 | IR transmitter | Receiver/photodiode fixture and protocol capture, not an unexplained GPIO pulse |
 | Grove | Known voltage-safe accessory or loopback fixture; no generic GPIO driving |
 | M5PM1 peripheral loads | Verify display, SD and Grove availability while each downstream driver controls its load; current PMIC register coverage does not claim those peripherals work |
