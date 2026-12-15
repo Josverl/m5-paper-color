@@ -37,6 +37,7 @@ class BoardIntegrationTests(unittest.TestCase):
     def tearDown(self):
         sys.modules.pop("micropython", None)
         sys.modules.pop("machine", None)
+        sys.modules.pop("ed2208_native", None)
 
     def test_import_has_no_hardware_side_effects(self):
         module = self.load_module()
@@ -53,13 +54,16 @@ class BoardIntegrationTests(unittest.TestCase):
             created["i2c"].append((bus, freq, resource))
             return resource
 
-        def make_spi(bus):
+        machine.I2C = make_i2c
+        ed2208 = types.ModuleType("ed2208_native")
+
+        def make_spi():
             resource = Resource()
-            created["spi"].append((bus, resource))
+            created["spi"].append(resource)
             return resource
 
-        machine.I2C = make_i2c
-        machine.SPI = make_spi
+        ed2208.sd_spi = make_spi
+        sys.modules["ed2208_native"] = ed2208
         module = self.load_module(machine)
 
         i2c = module.i2c()
@@ -68,7 +72,6 @@ class BoardIntegrationTests(unittest.TestCase):
         self.assertIs(module.i2c(), i2c)
         self.assertIs(module.spi(), spi)
         self.assertEqual(created["i2c"][0][:2], (0, 100_000))
-        self.assertEqual(created["spi"][0][0], 1)
         self.assertEqual(len(created["i2c"]), 1)
         self.assertEqual(len(created["spi"]), 1)
 

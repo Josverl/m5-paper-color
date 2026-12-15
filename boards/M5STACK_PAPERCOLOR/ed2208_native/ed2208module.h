@@ -9,6 +9,9 @@ extern "C" {
 #endif
 
 mp_obj_t ed2208_contract(void);
+mp_obj_t ed2208_sd_spi_obj(void);
+mp_obj_t ed2208_spi_ready(void);
+mp_obj_t ed2208_spi_sd_ready(void);
 
 #ifdef __cplusplus
 }

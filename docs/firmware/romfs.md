@@ -50,6 +50,8 @@ clock_i2c = board.i2c()  # same object, without bus reinitialization
 ```
 
 `papercolor.i2c()` and `papercolor.spi()` use a module-level board instance.
+The SPI object is the native `ed2208_native.SharedSD` transport, not a separate
+`machine.SPI(1)` owner; firmware containing that module is required.
 Pass existing bus or power objects to `Board(...)` when another owner controls
 their lifecycle. An injected resource is reused but never released by
 `board.close()`. Resources created by the board factories are deinitialized

@@ -187,9 +187,10 @@ bytes, SPI2, 4 MHz and the exact display pins; its final readiness flag is
 `False`.
 
 On 2026-12-16, `python3 scripts/build_firmware.py 4` succeeded in the pinned
-IDF 5.5.6 container. The merged image SHA-256 was
-`c0853994d3bc05933f4ca901a9d29121e0fb3d3ee59a7bed57d85b6d13ddcdd0`.
-The 1,786,240-byte application left 1,359,488 bytes in the 3 MiB partition.
+IDF 5.5.6 container. After adding the shared SPI transport, the merged image
+SHA-256 was
+`c72c8181616d46ee4520ef293570ed087d49fad556abb39232c74d2e27e250d5`.
+The 1,787,280-byte application left 1,358,448 bytes in the 3 MiB partition.
 Generated C/QSTR/module definitions and both ED2208 and SPI object files were
 verified. This image was not flashed.
 
@@ -199,6 +200,15 @@ operations, and PYG0 power retention until completion or explicit timeout
 cleanup. The current M5GFX BGR888 route remains a 720,000-byte retained-buffer
 reference; the 120,000-byte packed backend is a target, not implemented by
 this build.
+
+`ed2208_native` now owns one IDF SPI2 host and registers display CS44 plus a
+switchable SD device at the selected baud. The `SharedSD` Python-compatible
+transport implements `init`, `write`, `readinto` and `write_readinto`.
+`papercolor.spi()` returns that transport on the native-module firmware instead
+of creating an independent `machine.SPI(1)` owner. A `deinit()` removes only
+the SD device; it does not free a bus while the display client may remain.
+Calling `Board.spi()` on firmware predating this module fails explicitly;
+rebuild/flash is required before display/SD coexistence work.
 
 `make firmware` initially stopped because unrelated `pyproject.toml` changes
 made `uv.lock` stale. The underlying standard-library-only build script above

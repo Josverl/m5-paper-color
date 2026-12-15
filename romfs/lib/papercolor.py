@@ -53,9 +53,9 @@ def _new_internal_i2c():
 
 
 def _new_shared_spi():
-    from machine import SPI
+    from ed2208_native import sd_spi
 
-    return SPI(1)
+    return sd_spi()
 
 
 def _new_power(i2c):
