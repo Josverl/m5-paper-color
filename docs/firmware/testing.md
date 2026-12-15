@@ -26,14 +26,14 @@ internal RTC during its RTC test, and exercises the `mp-test`/`mp-test2` NVS
 namespaces. Their namespace entries can remain after the tests. Do not treat
 this as a zero-side-effect certification run on an application device.
 
-The project provides a `papercolor` module in ROMFS with board constants and a
-lazy `Board` resource manager, but no integrated peripheral drivers. The I2C
-tests are small protocol-level hardware checks; passing them does not validate
-any candidate driver's API or behavior.
+The project provides ROMFS board integration, lazy shared resources, button
+events and a minimal M5PM1 driver. It does not yet provide the remaining
+peripheral drivers. The I2C tests are small protocol-level hardware checks;
+passing them does not validate another candidate driver's API or behavior.
 
-Host tests under `tests/host/test_papercolor.py` verify lazy bus creation,
-shared-object reuse, dependency injection and owned-only cleanup. They use fake
-machine resources and do not access hardware.
+Host tests verify lazy bus creation, shared-object reuse, owned-only cleanup,
+button events and PMIC register/error behavior with fake transports. They do
+not access hardware.
 
 ## Prerequisites
 
@@ -148,6 +148,7 @@ Test scripts are executed from the host, not installed as application files.
 | [SHT40 measurement](../../tests/board/test_i2c.py) | Obtain a non-heated high-precision measurement, validate response CRCs, and check operating temperature range |
 | [RX8130 progression](../../tests/board/test_i2c.py) | BCD seconds advance across a 1.2-second interval; explicitly skip if voltage-loss or STOP flags make the clock unconfigured |
 | A/B/C buttons | Interactive press, release, bounce filtering and 500 ms hold events; the host fake-pin suite covers state-machine edge cases without hardware access |
+| M5PM1 status and RGB rail | Read identity/source/configuration, toggle the RGB LDO, verify the PMIC reports the requested state, and restore the exact original register |
 
 I2C checks deliberately use `I2C(0)`'s board defaults at 100 kHz rather than
 supplying pins, so successful transactions also exercise the external board's
@@ -169,7 +170,7 @@ requires its own setup and approval.
 | RGB LEDs | Approved power rail, low-brightness pattern and visual/photodiode confirmation |
 | IR transmitter | Receiver/photodiode fixture and protocol capture, not an unexplained GPIO pulse |
 | Grove | Known voltage-safe accessory or loopback fixture; no generic GPIO driving |
-| M5PM1 power control | Driver-based power-on/off of a known peripheral, checking its actual availability and restoring the original state; identity reads alone are not coverage |
+| M5PM1 peripheral loads | Verify display, SD and Grove availability while each downstream driver controls its load; current PMIC register coverage does not claim those peripherals work |
 | RTC alarms/IRQ and PMIC sleep/wake | Explicit time/wake setup, flags, timing and power/USB observations; never silently change charging or shutdown settings |
 
 When a driver is integrated, add focused driver-level tests for its actual

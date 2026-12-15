@@ -29,15 +29,32 @@ register constants, GPIO wrappers, power controls, measurements, timers, wake,
 and event handling. This is a better initial reuse candidate than immediately
 porting the whole Arduino library.
 
-It imports MicroPython facilities and optionally uses `machine.PinBase`.
-Verify which optional interfaces exist on the selected upstream MicroPython
-release before extracting it. Its presence in vendor firmware does not by
-itself establish compatibility with a generic filesystem deployment.
+The ROMFS `m5pm1` module is a minimal MIT adaptation for this board. It exposes
+read-only identity, source and enable status plus explicit setters for RGB LDO,
+Grove boost, display PYG0, SD PYG3 and SD-detect PYG4. Setters return the
+previous state and use read-modify-write operations, so unrelated register
+bits are preserved. It deliberately excludes charging, battery limits,
+power-button policy, shutdown and download commands.
+
+```python
+import papercolor
+
+pmic = papercolor.power()
+original = pmic.set_rgb_power(not pmic.is_rgb_power_enabled())
+assert pmic.is_rgb_power_enabled() != original
+pmic.set_rgb_power(original)
+```
+
+`papercolor.power()` lazily creates one shared controller from the board's I2C
+bus. The LDO example restores the original RGB supply state. Never toggle
+Grove, display or SD supplies without confirming that attached devices are in a
+safe idle state; the module does not infer rail usage.
 
 Important behavior documented by the vendor: after M5PM1's I2C idle sleep,
-the **first transaction wakes the controller and can fail**. The Python source
-includes a dedicated wake path. Preserve the documented wake handling rather
-than hiding arbitrary I2C failures in blanket retries.
+the **first transaction wakes the controller and can fail**. The driver makes
+one explicit wake attempt and ignores an `OSError` from that attempt only.
+Normal register reads and writes are attempted once and report their address
+and register on failure; arbitrary I2C errors are never hidden by retries.
 
 ## Bring-up requirements
 

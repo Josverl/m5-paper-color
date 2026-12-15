@@ -40,8 +40,9 @@ filesystem-loadable Python candidates, C/C++ porting references, and unverified
 alternatives. [The package scan](docs/research/packages.md) records CheckMIM
 results, including archived packages and searches with no matches.
 
-The research is source-verified, **not hardware-tested**. This repository does
-not yet provide a tested standalone PaperColor driver package.
+The research is source-verified. ROMFS board integration, A/B/C button events
+and minimal M5PM1 control have focused hardware evidence; the remaining
+peripherals are not yet integrated.
 
 ## Build custom firmware
 

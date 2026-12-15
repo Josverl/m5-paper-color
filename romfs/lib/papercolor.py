@@ -58,6 +58,12 @@ def _new_shared_spi():
     return SPI(1)
 
 
+def _new_power(i2c):
+    from m5pm1 import M5PM1
+
+    return M5PM1(i2c)
+
+
 class Board:
     """Own lazily created buses while leaving injected resources untouched."""
 
@@ -68,7 +74,7 @@ class Board:
         power=None,
         i2c_factory=_new_internal_i2c,
         spi_factory=_new_shared_spi,
-        power_factory=None,
+        power_factory=_new_power,
     ):
         self._i2c = i2c
         self._spi = spi

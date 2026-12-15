@@ -112,6 +112,24 @@ class BoardIntegrationTests(unittest.TestCase):
         self.assertEqual(owned_spi.cleanup_calls, 1)
         self.assertEqual(i2c.cleanup_calls, 0)
 
+    def test_default_power_factory_uses_shared_i2c(self):
+        module = self.load_module()
+        i2c = Resource()
+        power = Resource()
+        created = []
+
+        m5pm1 = types.ModuleType("m5pm1")
+        m5pm1.M5PM1 = lambda bus: created.append(bus) or power
+        sys.modules["m5pm1"] = m5pm1
+        board = module.Board(i2c=i2c)
+
+        self.assertIs(board.power(), power)
+        self.assertIs(board.power(), power)
+        self.assertEqual(created, [i2c])
+        board.close()
+        self.assertEqual(power.cleanup_calls, 1)
+        sys.modules.pop("m5pm1", None)
+
     def test_factory_failure_reports_resource_and_cause(self):
         module = self.load_module()
         cause = OSError("bus unavailable")
