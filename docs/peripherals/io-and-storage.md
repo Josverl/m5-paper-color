@@ -1,0 +1,80 @@
+# microSD, RGB, IR, buttons, and expansion
+
+Hardware references: [official pin map](https://docs.m5stack.com/en/core/PaperColor)
+and [board power guide](https://docs.m5stack.com/en/arduino/papercolor/m5pm1).
+
+## microSD
+
+- SCK GPIO15, MOSI GPIO13, MISO GPIO14, CS GPIO47.
+- Shared physical SPI bus with the e-paper display, whose CS is GPIO44.
+- M5PM1 PYG3 enables SD power, PYG4 enables card-detection circuitry, and PYG1
+  reads insertion detection.
+
+[CheckMIM's sdcard package](https://checkmim.com/packages/sdcard) points to
+the [official MicroPython library driver](https://github.com/micropython/micropython-lib/tree/master/micropython/drivers/storage/sdcard);
+the [local source](../../upstream/micropython/micropython-lib/micropython/drivers/storage/sdcard/sdcard.py)
+is included. This is a pure-Python SPI block-device candidate. A firmware's
+built-in `machine.SDCard` may also be usable, but its SPI host/pin ownership must
+be checked before combining it with display access.
+
+Test power-up delay, card absent/present, mount/read/write/unmount, and concurrent
+application use of the display. Avoid powering off a mounted card. Use the
+[MicroPython VFS documentation](https://docs.micropython.org/en/latest/library/vfs.html)
+for the selected firmware version.
+
+## Two RGB LEDs
+
+GPIO21 carries the data stream. The schematic identifies WS2812B-4020 LEDs;
+their supply is controlled by the M5PM1 LDO enable.
+
+[CheckMIM neopixel](https://checkmim.com/packages/neopixel) links to the
+[official driver](https://github.com/micropython/micropython-lib/tree/master/micropython/drivers/led/neopixel),
+also available [locally](../../upstream/micropython/micropython-lib/micropython/drivers/led/neopixel/neopixel.py).
+Check whether the chosen ESP32 firmware already includes `neopixel`.
+Enable the supply first and start at low brightness. Verify GRB ordering and
+both LED positions; the vendor power-guide example specifies GRB / 800 kHz.
+
+M5PM1's generic NeoPixel features do not imply these board LEDs are wired to a
+PMIC data output: the board's documented data signal is **ESP GPIO21**.
+
+## Infrared transmitter
+
+The board exposes an emitter on GPIO48; no onboard IR receiver is listed.
+
+[peterhinch/micropython_ir](https://github.com/peterhinch/micropython_ir)
+is included [locally](../../upstream/micropython/micropython_ir).
+Its [transmitter guide](https://github.com/peterhinch/micropython_ir/blob/master/TRANSMITTER.md)
+describes ESP32 RMT support and NEC/Sony/RC5/RC6 protocol classes. Use `ir_tx`,
+not the receiver package, and replace example GPIO23 with board GPIO48.
+Verify the installed firmware's RMT API and carrier behavior.
+
+UiFlow2 also has a [native RMT IR module](../../upstream/m5stack/uiflow-micropython/m5stack/cmodules/rmt_ir);
+this is firmware-specific rather than an independently loadable Python module.
+
+## Buttons and power button
+
+A = GPIO10, B = GPIO9, C = GPIO1, active-low. Standard `machine.Pin` plus
+debounce/event handling should suffice; M5Unified provides a C++ behavioral
+reference. Confirm short/long presses without blocking the application during
+the display's long refresh.
+
+The separate power button belongs to the PMIC path. The vendor describes
+single-click power-on/reset, double-click power-off, and a long hold for download
+mode. Do not conflate this with ordinary user-button GPIO interrupts.
+
+## Grove Port A
+
+The HY2.0-4P connector is black GND, red 5 V, yellow GPIO4/SDA, white GPIO5/SCL.
+It is separate from the onboard I2C bus on GPIO2/3.
+
+The PMIC controls the expansion power/boost direction. Verify this against the
+power guide before supplying external hardware. A 5 V power pin does not permit
+5 V logic on ESP32 GPIOs. Accessory-specific drivers are outside this research
+pass.
+
+## USB and Wi-Fi
+
+These use the ESP32-S3 firmware's USB/network support, not new Python chip
+drivers. Follow the [vendor flashing tutorial](https://docs.m5stack.com/en/uiflow2/papercolor/program)
+and [ESP32 MicroPython documentation](https://docs.micropython.org/en/latest/esp32/quickref.html).
+No connected device was accessed or flashed during this research.

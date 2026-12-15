@@ -1,0 +1,42 @@
+[submodule "upstream/m5stack/M5PM1"]
+	path = upstream/m5stack/M5PM1
+	url = https://github.com/m5stack/M5PM1.git
+[submodule "upstream/m5stack/M5Unified"]
+	path = upstream/m5stack/M5Unified
+	url = https://github.com/m5stack/M5Unified.git
+[submodule "upstream/m5stack/M5GFX"]
+	path = upstream/m5stack/M5GFX
+	url = https://github.com/m5stack/M5GFX.git
+[submodule "upstream/m5stack/M5PaperColor-UserDemo"]
+	path = upstream/m5stack/M5PaperColor-UserDemo
+	url = https://github.com/m5stack/M5PaperColor-UserDemo.git
+[submodule "upstream/m5stack/uiflow-micropython"]
+	path = upstream/m5stack/uiflow-micropython
+	url = https://github.com/m5stack/uiflow-micropython.git
+[submodule "upstream/micropython/micropython-sht4x"]
+	path = upstream/micropython/micropython-sht4x
+	url = https://github.com/jposada202020/MicroPython_SHT4X.git
+[submodule "upstream/micropython/Micropython-ES8311-Library"]
+	path = upstream/micropython/Micropython-ES8311-Library
+	url = https://github.com/raptor09010/Micropython-ES8311-Library.git
+[submodule "upstream/micropython/micropython-lib"]
+	path = upstream/micropython/micropython-lib
+	url = https://github.com/micropython/micropython-lib.git
+[submodule "upstream/codeberg/rx8130ce-micropython"]
+	path = upstream/codeberg/rx8130ce-micropython
+	url = https://codeberg.org/easytarget/rx8130ce-micropython.git
+[submodule "upstream/gitlab/sht3x4x"]
+	path = upstream/gitlab/sht3x4x
+	url = https://gitlab.com/thiesw/sht3x4x.git
+[submodule "upstream/sensirion/embedded-i2c-sht4x"]
+	path = upstream/sensirion/embedded-i2c-sht4x
+	url = https://github.com/Sensirion/embedded-i2c-sht4x.git
+[submodule "upstream/micropython/micropython_ir"]
+	path = upstream/micropython/micropython_ir
+	url = https://github.com/peterhinch/micropython_ir.git
+[submodule "upstream/community/m5stack-papercolor-esphome"]
+	path = upstream/community/m5stack-papercolor-esphome
+	url = https://github.com/PFalko/m5stack-papercolor-esphome.git
+[submodule "upstream/gitlab/m5papercolor"]
+	path = upstream/gitlab/m5papercolor
+	url = https://gitlab.com/derek-group4474749/m5papercolor.git
