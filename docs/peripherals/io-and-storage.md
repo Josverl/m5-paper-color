@@ -106,10 +106,27 @@ mode. Do not conflate this with ordinary user-button GPIO interrupts.
 The HY2.0-4P connector is black GND, red 5 V, yellow GPIO4/SDA, white GPIO5/SCL.
 It is separate from the onboard I2C bus on GPIO2/3.
 
-The PMIC controls the expansion power/boost direction. Verify this against the
-power guide before supplying external hardware. A 5 V power pin does not permit
-5 V logic on ESP32 GPIOs. Accessory-specific drivers are outside this research
-pass.
+The ROMFS `papercolor_grove.Grove` wrapper lazily creates `machine.I2C(1)` and
+never powers the connector during construction. Opening without `power_on`
+allows explicit low-level bus use. Enabling 5 V requires a nonempty fixture
+identifier and an explicit method call:
+
+```python
+import papercolor
+from papercolor_grove import Grove
+
+grove = Grove(papercolor.power())
+grove.open(power_on=True, fixture="approved 3.3 V I2C accessory")
+try:
+    addresses = grove.i2c.scan()
+finally:
+    grove.close()
+```
+
+`close()` restores the original M5PM1 BOOST state and releases only a bus
+created by the wrapper. The PMIC setting controls Grove 5 V output direction;
+the ESP GPIO4/5 logic remains 3.3 V only. A 5 V power pin does not permit 5 V
+logic on ESP32 GPIOs. Accessory-specific drivers are outside this scope.
 
 ## USB and Wi-Fi
 

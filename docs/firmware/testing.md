@@ -151,6 +151,7 @@ Test scripts are executed from the host, not installed as application files.
 | A/B/C buttons | Interactive press, release, bounce filtering and 500 ms hold events; the host fake-pin suite covers state-machine edge cases without hardware access |
 | RGB LEDs | GRB/800 kHz wrapper displays two bounded RGB tuples; visual check confirmed position 1 red, position 2 green, then clear and exact LDO restoration |
 | M5PM1 status and RGB rail | Read identity/source/configuration, toggle the RGB LDO, verify the PMIC reports the requested state, and restore the exact original register |
+| Grove no-power lifecycle | Lazy separate I2C(1) creation and owned-only cleanup completed without changing BOOST or disrupting the internal bus; fixture communication remains separate hardware acceptance |
 
 I2C checks deliberately use `I2C(0)`'s board defaults at 100 kHz rather than
 supplying pins, so successful transactions also exercise the external board's
@@ -170,7 +171,7 @@ requires its own setup and approval.
 | ES8311/ES7210 audio | Approved codec power-up, identity/register checks, known capture signal, bounded-volume playback/loopback |
 | microSD | Known card and approved SD power; dedicated test file only, never automatic formatting |
 | IR transmitter | Receiver/photodiode fixture and protocol capture, not an unexplained GPIO pulse |
-| Grove | Known voltage-safe accessory or loopback fixture; no generic GPIO driving |
+| Grove fixture | Approved 3.3 V-logic I2C accessory or loopback with documented address; verify a transaction and exact BOOST restoration before claiming port operation |
 | M5PM1 peripheral loads | Verify display, SD and Grove availability while each downstream driver controls its load; current PMIC register coverage does not claim those peripherals work |
 | RTC alarms/IRQ and PMIC sleep/wake | Explicit time/wake setup, flags, timing and power/USB observations; never silently change charging or shutdown settings |
 
