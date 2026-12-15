@@ -4,7 +4,9 @@ Research date: **2026-12-15**. Target: **M5Stack PaperColor, C151**.
 
 These are original research summaries with links to upstream documentation,
 not mirrors of vendor manuals. Submodules preserve selected source snapshots.
-Nothing here has been electrically or functionally verified on a physical board.
+The research notes below are source-based. Separately recorded
+[firmware testing](firmware/testing.md) identifies what has actually been
+verified on a physical board and what remains untested.
 
 ## Reading order
 
@@ -25,6 +27,8 @@ Nothing here has been electrically or functionally verified on a physical board.
 
 For custom firmware, see the [build guide](firmware/build.md) and external
 [PaperColor board definition](../boards/M5STACK_PAPERCOLOR).
+For regression/peripheral coverage, runnable recipes, and measured results, see
+the [testing approach](firmware/testing.md).
 
 ## Evidence conventions
 

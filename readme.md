@@ -57,6 +57,18 @@ See the [firmware build guide](docs/firmware/build.md) for the container pin,
 board settings, frozen Python/C-module extension points, and output files.
 Building never flashes a board.
 
+The [justfile](justfile) also provides `just build`, explicit-port flash/erase
+recipes, and on-device tests:
+
+```sh
+just test-setup /dev/ttyACM0
+just test /dev/ttyACM0
+```
+
+Confirm the port and close other serial monitors first. See the
+[testing approach](docs/firmware/testing.md) for safety exclusions, test
+dependencies, peripheral coverage, and verified results.
+
 ## Get the reference sources
 
 After cloning this repository:

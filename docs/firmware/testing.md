@@ -1,0 +1,209 @@
+# PaperColor testing approach
+
+## Scope and safety
+
+Use two complementary layers:
+
+1. **Upstream regression:** run the pinned MicroPython source's default stable
+   suite on the physical board, with explicit exclusions for unsafe generic
+   hardware wiring and flash/backup-memory mutation.
+
+2. **Peripheral behavior:** obtain a valid sensor measurement and verify that
+   an initialized external clock advances.
+
+Keep project tests focused on useful outcomes. Leave generic runtime, memory,
+and filesystem coverage to upstream. Firmware names, module placement, clock
+settings, heap sizes, partition sizes, and chip revision inventories are
+bring-up diagnostics, not ongoing project regression contracts.
+
+Neither layer builds, flashes, erases, formats, enables peripheral power rails,
+or installs a driver automatically. Tests interrupt the running application and
+use soft resets. Close other serial monitors first. Select the confirmed board
+explicitly; never use an automatic port or a wildcard.
+
+The upstream suite uses RAM-backed filesystem fixtures, changes the ESP32's
+internal RTC during its RTC test, and exercises the `mp-test`/`mp-test2` NVS
+namespaces. Their namespace entries can remain after the tests. Do not treat
+this as a zero-side-effect certification run on an application device.
+Back up valuable files/settings first.
+
+The current firmware has a frozen constants-only `papercolor` module, **not**
+integrated peripheral drivers. The I2C tests are small protocol-level hardware
+checks; passing them does not validate any candidate driver's API or behavior.
+
+## Prerequisites
+
+- The [built/flashed baseline](build.md), presenting as
+  `PaperColor (MicroPython)` over native USB.
+- `just`, CPython with `pyserial`, and `mpremote` in the terminal environment.
+- The pinned [MicroPython submodule](../../lib/micropython), including the
+  `micropython-lib` dependency initialized by the firmware build.
+- Exclusive access to the selected serial port.
+
+The verified host used CPython **3.14.4**, pyserial **3.5**, mpremote **1.29.0**,
+and just **1.58.0**.
+
+The upstream tests require `unittest` on the board. It was missing on the clean
+baseline. Install it explicitly from the **local pinned** micropython-lib source:
+
+```sh
+mpremote connect list
+just test-setup /dev/ttyACM0
+```
+
+`test-setup` creates `/lib` if needed and installs/replaces only
+`/lib/unittest.py`. It does not fetch packages or freeze additional firmware
+modules. Review/back up an existing file at that path before invoking it.
+
+## Recipes
+
+The repository [justfile](../../justfile) contains:
+
+| Recipe | Effect |
+| --- | --- |
+| `just build` | Container build through the existing Makefile, four jobs |
+| `just build 2` | The same build with two jobs |
+| `just flash PORT` | Verify `SHA256SUMS`, then write the merged image at `0x0`; no whole-chip erase |
+| `just erase-flash PORT` | **Destructive**, explicitly erase the selected board's entire flash |
+| `just leave-bootloader PORT` | Supported watchdog reset out of ROM download mode |
+| `just test-setup PORT` | Install the pinned local test dependency |
+| `just test-upstream PORT` | Upstream default stable suite with safety exclusions |
+| `just test-board PORT` | Board-specific integration tests |
+| `just test PORT` | Run both suites sequentially; stop on failure |
+
+`PORT` is a required argument, not a discovery pattern. For this device the
+verified port was `/dev/ttyACM0`; enumerate and identify it again after resets.
+Use `just --dry-run flash PORT` to inspect commands without executing them.
+Build and flash are never dependencies of a test recipe.
+
+`PYTHON` selects the host interpreter for the upstream test runner.
+`ESPTOOL_PYTHON` selects an interpreter containing esptool 5.x; it defaults to
+`PYTHON`/`python3`. When esptool is installed only inside mpflash's existing uv
+tool environment, for example:
+
+```sh
+ESPTOOL_PYTHON="$HOME/.local/share/uv/tools/mpflash/bin/python" \
+    just flash /dev/ttyACM0
+```
+
+This avoids installing another tool or using mpflash's unsupported external
+board-ID flashing path. Read the [first-flash procedure](build.md#first-flash-from-factory-firmware)
+before converting factory firmware: back up, obtain erase approval, enter ROM
+download mode, erase, then flash. Do not run erase as a routine test remedy.
+
+## Upstream regression coverage
+
+```sh
+just test-upstream /dev/ttyACM0
+```
+
+The recipe invokes the unmodified upstream `tests/run-tests.py`, detects
+`esp32`/`xtensawin`, and selects its default stable directories: `basics`,
+`micropython`, `misc`, `extmod`, `stress`, `thread`, `float`, `unicode`, and
+`ports/esp32`, as supported by the detected build.
+
+It uses one serial worker. Output is compared with CPython or upstream expected
+output, or evaluated by the MicroPython `unittest` runner. Feature-based skips
+remain visible; no failed test is converted to a skip.
+
+Nine cases are explicitly excluded, separately from runtime skips:
+
+| Cases | Reason |
+| --- | --- |
+| `extmod/machine_i2s_rate.py` | Generic ESP32 pins include GPIO19 (native USB) and GPIO21 (RGB), not PaperColor audio wiring |
+| `extmod/machine_spi_rate.py` | Generic SPI defaults are not an isolated loopback fixture; the board shares display/SD SPI and intentionally disables SPI(2) defaults |
+| `extmod/machine_uart_tx.py`, `machine_uart_irq_txidle.py` | Generic target wiring drives Grove pins without a confirmed fixture |
+| `extmod/machine_pulse.py` | Physical pin driving without a board-specific fixture |
+| `extmod/machine_mem_backup.py`, `machine_mem_backup_slice.py` | Writes retained backup memory without preserving application contents |
+| `ports/esp32/esp32_rmt.py` | Requires a physical RMT loopback and drives generic Grove pins |
+| `ports/esp32/partition_ota.py` | Rewrites boot files/partitions; the baseline is not an OTA layout |
+
+Do not remove these exclusions merely to increase the pass count. Add a reviewed
+PaperColor fixture/wiring definition and explicit opt-in where appropriate.
+
+Host-only CLI/import/file tests, `extmod_hardware`, Internet tests, multi-board
+tests, and performance benchmarks are not part of this default board run.
+Network/radio functionality is not certified by these results.
+
+## Board and peripheral checks
+
+```sh
+just test-board /dev/ttyACM0
+```
+
+These are also run by the upstream runner, using the same installed `unittest`.
+Test scripts are executed from the host, not installed as application files.
+
+| Test | Required observation and side effects |
+| --- | --- |
+| [SHT40 measurement](../../tests/board/test_i2c.py) | Obtain a non-heated high-precision measurement, validate response CRCs, and check operating temperature range |
+| [RX8130 progression](../../tests/board/test_i2c.py) | BCD seconds advance across a 1.2-second interval; explicitly skip if voltage-loss or STOP flags make the clock unconfigured |
+
+I2C checks deliberately use `I2C(0)`'s board defaults at 100 kHz rather than
+supplying pins, so successful transactions also exercise the external board's
+GPIO2/3 defaults. Protocol sources are linked in the
+[SHT40](../peripherals/sht40.md) and [RTC](../peripherals/rtc.md) notes.
+
+One-off firmware bring-up observations remain in the [build guide](build.md).
+They do not need duplicate project tests. Destructive power-interruption testing
+requires its own setup and approval.
+
+### Coverage requiring drivers, fixtures, or manual checks
+
+| Peripheral | Next meaningful test; not run automatically |
+| --- | --- |
+| Buttons A/B/C | Interactive press/release checks on GPIO10/9/1, active-low; reading an idle bit alone is not functional coverage |
+| Spectra 6 display | Approved PMIC/EPD power sequencing, BUSY timeout, test pattern, visual color/orientation assessment and safe shutdown |
+| ES8311/ES7210 audio | Approved codec power-up, identity/register checks, known capture signal, bounded-volume playback/loopback |
+| microSD | Known card and approved SD power; dedicated test file only, never automatic formatting |
+| RGB LEDs | Approved power rail, low-brightness pattern and visual/photodiode confirmation |
+| IR transmitter | Receiver/photodiode fixture and protocol capture, not an unexplained GPIO pulse |
+| Grove | Known voltage-safe accessory or loopback fixture; no generic GPIO driving |
+| M5PM1 power control | Driver-based power-on/off of a known peripheral, checking its actual availability and restoring the original state; identity reads alone are not coverage |
+| RTC alarms/IRQ and PMIC sleep/wake | Explicit time/wake setup, flags, timing and power/USB observations; never silently change charging or shutdown settings |
+
+When a driver is integrated, add focused driver-level tests for its actual
+methods using fake transports (CRC failures, NACK/timeouts, boundary values,
+state preservation), then hardware integration checks. Do not mistake the
+raw-protocol smoke tests above for those future driver tests.
+
+## Results and failure handling
+
+Generated logs, upstream JSON reports, and failed-test `.exp`/`.out` files live
+under ignored `build/test-results/upstream` and `build/test-results/board`.
+Recipes retain nonzero exit status through `tee`. Inspect a failed run with:
+
+```sh
+python3 lib/micropython/tests/run-tests.py \
+    --result-dir build/test-results/board --print-failures
+```
+
+Substitute `upstream` for the upstream result directory. Preserve the first
+failure before rerunning; do not broaden skip patterns or reflash to hide it.
+Keep the firmware hash, MicroPython commit, host/tool versions, exact filters,
+result counts, runtime skips, and hardware setup with each validation record.
+Avoid concurrent runs, serial monitors, or peripheral scripts on the same board.
+
+### Verified baseline: 2026-12-15
+
+Firmware: MicroPython **1.30.0-preview**, source
+`52a96d352d6e8ff8a50bca72203e54b404bf6bbe`, board `M5STACK_PAPERCOLOR`.
+Merged BIN SHA-256:
+`bd2f1dcf19dbc59a88174debb850bafd56c3dd1264cfc33007066e5ab83834d6`.
+
+| Layer | Result |
+| --- | --- |
+| Upstream stable suite with the exclusions above | **974 passed, 0 failed, 86 skipped**; 27,052 individual testcases |
+| Functional peripheral suite | **1 passed, 0 failed, 1 skipped**, in one script |
+| Missing coverage exposed | RX8130 voltage-loss flag set: clock progression was skipped rather than initializing the clock implicitly |
+
+The sensor measurement passed its integrity/range checks; this is not a
+calibrated accuracy measurement. No RTC configuration was changed.
+Clock-validity bring-up and progression coverage are tracked in Beads
+`m5paco-41o` (P3).
+
+The 86 upstream runtime skips include unsupported optional features, different
+float precision, host-only file access, and absent example C modules. Their
+complete names and any runner-supplied reasons remain in the upstream
+console/JSON report. They are
+distinct from the nine deliberately filtered hardware/OTA tests above.
