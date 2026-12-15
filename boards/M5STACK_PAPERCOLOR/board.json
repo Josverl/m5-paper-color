@@ -1,0 +1,7 @@
+{
+    "mcu": "esp32s3",
+    "product": "PaperColor (C151)",
+    "vendor": "M5Stack",
+    "url": "https://docs.m5stack.com/en/core/PaperColor",
+    "features": ["BLE", "WiFi", "SPIRAM", "USB"]
+}

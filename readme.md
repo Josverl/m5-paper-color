@@ -43,6 +43,20 @@ results, including archived packages and searches with no matches.
 The research is source-verified, **not hardware-tested**. This repository does
 not yet provide a tested standalone PaperColor driver package.
 
+## Build custom firmware
+
+An external PaperColor board definition builds against pinned upstream
+MicroPython master, independently of UiFlow2:
+
+```sh
+git submodule update --init --depth 1 lib/micropython
+make firmware
+```
+
+See the [firmware build guide](docs/firmware/build.md) for the container pin,
+board settings, frozen Python/C-module extension points, and output files.
+Building never flashes a board.
+
 ## Get the reference sources
 
 After cloning this repository:

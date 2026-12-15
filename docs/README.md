@@ -23,6 +23,9 @@ Nothing here has been electrically or functionally verified on a physical board.
    [search coverage, exclusions, and limitations](research/search-log.md)
 7. [Submodules, licenses, and pinned revisions](../upstream/README.md)
 
+For custom firmware, see the [build guide](firmware/build.md) and external
+[PaperColor board definition](../boards/M5STACK_PAPERCOLOR).
+
 ## Evidence conventions
 
 - **Vendor-confirmed:** stated in M5Stack documentation or the linked schematic.

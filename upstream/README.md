@@ -3,6 +3,12 @@
 These are **Git submodules**, not copied driver implementations. Initial research
 snapshot: **2026-12-15**. No upstream source has been patched or run.
 
+The separate [lib/micropython](../lib/micropython) submodule is the active firmware
+build source, initially pinned to upstream master commit
+`52a96d352d6e8ff8a50bca72203e54b404bf6bbe` (MIT). It is not a fifteenth research
+reference under this directory. See the [build guide](../docs/firmware/build.md);
+the reference snapshots below remain independent of the build.
+
 ## Layout
 
 - [m5stack/](m5stack): official board libraries, firmware, and MicroPython fork.
