@@ -45,6 +45,15 @@ if storage.card_present():
 and restores the original PYG3/PYG4/GPIO detect state. It never formats a card
 or writes application files automatically.
 
+The [shared-SPI hardware test](../../tests/shared_spi.py) qualified native
+display/SD coexistence in both initialization orders, including verified file
+roundtrips at 100 kHz, 400 kHz and 1.32 MHz during actual panel BUSY.
+SD cleanup removes only its device; closing/reopening the display leaves a
+mounted SD usable. Error cases retain the other client's state and safe rails.
+See the [results and coverage limits](../firmware/testing.md#shared-displaysd-hardware-qualification-2026-12-16).
+Run only with an approved card: the test creates/removes one dedicated new file
+and refuses to overwrite an existing path. It never formats storage.
+
 ## Two RGB LEDs
 
 GPIO21 carries the data stream. The schematic identifies WS2812B-4020 LEDs;

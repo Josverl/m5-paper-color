@@ -628,3 +628,72 @@ and `/rom/dashboard.py`, and `ed2208_native.is_open()` was false. Serial was
 released. Only this PaperColor was accessed; no multi-tests were run.
 Focused Ruff formatting/lint, scoped ty and all 13 host display/canvas tests
 passed again.
+
+### Shared display/SD hardware qualification, 2026-12-16
+
+Task `m5paco-b5l.26`; same identified PaperColor, native firmware hashes and
+55,342-byte ROMFS as the framebuffer qualification above. No firmware or ROMFS
+write was needed. Existing approval recorded in `.10` permits new SD test files
+and their removal, never removal of pre-existing content.
+
+| Board/check | Result |
+| --- | --- |
+| PaperColor native display and SD on SPI2 | Passed, one script/one unittest case |
+| SD file write/sync/read during physical panel BUSY | Passed at 100 kHz, 400 kHz and 1.32 MHz |
+| Display CS inactive during SD transfers | Passed, 1,781 checked native SD calls |
+| Initialization/error/client cleanup isolation | Passed |
+| SD directory and original PMIC state restored | Passed |
+| Additional visual inspection of final display | Not performed: user unavailable |
+
+```sh
+cd lib/micropython/tests
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-tests.py \
+  --trace-output \
+  --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --jobs 1 \
+  --result-dir /home/jos/mypython/m5-paper-color/build/test-results/shared-spi-20261216-run1 \
+  /home/jos/mypython/m5-paper-color/tests/shared_spi.py
+```
+
+Exit 0; one case passed, zero failures, skips or ignored tests. Console and
+`_results.json` agree in the isolated result directory. Each 4,096-byte
+write/sync/read compared the entire distinct payload, with physical display
+BUSY asserted both before and after the roundtrip:
+
+| SD baud | Roundtrip ms |
+| --- | ---: |
+| 100,000 | 1,394 |
+| 400,000 | 407 |
+| 1,320,000 | 178 |
+
+Both real client initialization orders passed. An injected card-factory EIO
+after native SD initialization removed only the SD handle, restored detect/SD
+power and left the refreshing display/rail intact. This is a software lifecycle
+fault, not an electrical SPI fault. BUSY display close, invalid SD SPI mode,
+mismatched transfer buffers and use of the deinitialized SD transport raised
+explicitly without invalidating the other client. The display was closed and
+reopened while SD remained mounted/readable. SD was subsequently unmounted and
+closed during the second display waveform; the display completed safely.
+
+The test refused to overwrite an existing
+`/sd/.papercolor-coexist-eb73e2d.bin`. It created only that new file, removed it,
+synced, and verified the original directory entry set. It did not format,
+erase or read/modify unrelated file contents. Final assertions verified both
+clients closed and original display power plus masked SD GPIO mode/output/pull
+state restored; serial was released. No other board or multi-test was used.
+
+These are functional coexistence and software-observed CS checks, not a
+logic-analyzer clock/CS capture or display readback. The additional requested
+visual check of "SHARED SPI: PASS" and six bands could not be obtained because
+the user was unavailable; it is not counted as passed. The earlier `.24`
+visual confirmation remains separate evidence.
+
+Focused Ruff formatting/lint and seven existing SD lifecycle host tests passed.
+An initial ty invocation could not resolve `unittest` in the MicroPython stub
+set; using the existing upstream library as an additional search path passed:
+
+```sh
+ty check --extra-search-path romfs/lib \
+  --extra-search-path upstream/micropython/micropython-lib/python-stdlib/unittest \
+  tests/shared_spi.py
+```
