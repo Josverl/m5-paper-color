@@ -5,6 +5,7 @@
 #include <driver/gpio.h>
 #include <esp_heap_caps.h>
 #include <esp_timer.h>
+#include <new>
 
 #include "board_detect/m5/generated/esp32s3_board_data.hpp"
 #include "lgfx/v1/Bus.hpp"
@@ -27,10 +28,11 @@ static_assert(specs::panel_ed2208::height == 600);
 
 bool proof_active = false;
 
-// Only the operations used by Panel_ED2208 are supported by this spike adapter.
-class ProofBus : public lgfx::Bus_NULL
+// Only the operations used by Panel_ED2208 are supported by this write-only adapter.
+class PanelBus : public lgfx::Bus_NULL
 {
 public:
+    explicit PanelBus(bool verify_pattern = false) : verify_pattern(verify_pattern) {}
     esp_err_t error = ESP_OK;
     size_t pixel_bytes = 0;
 
@@ -99,7 +101,7 @@ public:
             error = ESP_ERR_INVALID_STATE;
             return;
         }
-        if (pixels)
+        if (pixels && verify_pattern)
         {
             constexpr uint8_t packed[] = {0x00, 0x11, 0x22, 0x33, 0x55, 0x66};
             for (uint32_t index = 0; index < length; ++index)
@@ -128,14 +130,66 @@ public:
     }
 
 private:
+    bool verify_pattern;
     bool locked = false;
     alignas(4) uint8_t row[200];
 };
+
+PanelBus display_bus;
+lgfx::Panel_ED2208* display_panel = nullptr;
+bool uploaded = false;
+bool refreshing = false;
+int64_t refresh_started = 0;
+constexpr int64_t refresh_timeout_us = 40'000'000;
+
+void configure_panel(lgfx::Panel_ED2208& panel, PanelBus& bus)
+{
+    auto config = panel.config();
+    config.panel_width = config.memory_width = specs::panel_ed2208::width;
+    config.panel_height = config.memory_height = specs::panel_ed2208::height;
+    config.pin_cs = wiring::display_cs;
+    config.pin_rst = wiring::display_rst;
+    config.pin_busy = wiring::display_busy;
+    panel.config(config);
+    panel.setBus(&bus);
+    panel.setEpdMode(lgfx::epd_mode_t::epd_fastest);
+}
+
+void require_panel()
+{
+    if (display_panel == nullptr)
+    {
+        mp_raise_OSError(MP_ENODEV);
+    }
+}
+
+void require_idle()
+{
+    require_panel();
+    if (!gpio_get_level((gpio_num_t)wiring::display_busy))
+    {
+        mp_raise_OSError(MP_EBUSY);
+    }
+    refreshing = false;
+}
+
+void check_display_bus()
+{
+    if (display_bus.error == ESP_ERR_TIMEOUT)
+    {
+        mp_raise_OSError(MP_ETIMEDOUT);
+    }
+    if (display_bus.error != ESP_OK)
+    {
+        mp_raise_msg_varg(&mp_type_OSError, MP_ERROR_TEXT("ED2208 SPI failed: %d; keep rail on"),
+                         display_bus.error);
+    }
+}
 }
 
 mp_obj_t ed2208_proof_start(void)
 {
-    if (proof_active && !gpio_get_level((gpio_num_t)wiring::display_busy))
+    if (display_panel != nullptr || (proof_active && !gpio_get_level((gpio_num_t)wiring::display_busy)))
     {
         mp_raise_OSError(MP_EBUSY);
     }
@@ -147,16 +201,9 @@ mp_obj_t ed2208_proof_start(void)
     size_t native_bytes = 0;
     size_t pixels = 0;
     {
-        ProofBus bus;
+        PanelBus bus(true);
         lgfx::Panel_ED2208 panel;
-        auto config = panel.config();
-        config.panel_width = config.memory_width = specs::panel_ed2208::width;
-        config.panel_height = config.memory_height = specs::panel_ed2208::height;
-        config.pin_cs = wiring::display_cs;
-        config.pin_rst = wiring::display_rst;
-        config.pin_busy = wiring::display_busy;
-        panel.config(config);
-        panel.setBus(&bus);
+        configure_panel(panel, bus);
         size_t free_before = heap_caps_get_free_size(MALLOC_CAP_8BIT);
         bool ready = panel.init(false);
         initialized = esp_timer_get_time();
@@ -208,6 +255,148 @@ mp_obj_t ed2208_proof_busy(void)
     return mp_obj_new_bool(proof_active && !gpio_get_level((gpio_num_t)wiring::display_busy));
 }
 
+mp_obj_t ed2208_is_open(void)
+{
+    return mp_obj_new_bool(display_panel != nullptr);
+}
+
+mp_obj_t ed2208_init(void)
+{
+    if (display_panel != nullptr || (proof_active && !gpio_get_level((gpio_num_t)wiring::display_busy)))
+    {
+        mp_raise_OSError(MP_EBUSY);
+    }
+    display_panel = new (std::nothrow) lgfx::Panel_ED2208;
+    if (display_panel == nullptr)
+    {
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("ED2208 panel allocation failed"));
+    }
+    configure_panel(*display_panel, display_bus);
+    bool ready = display_panel->init(false);
+    if (!ready || display_bus.error != ESP_OK)
+    {
+        delete display_panel;
+        display_panel = nullptr;
+        check_display_bus();
+        mp_raise_msg(&mp_type_MemoryError, MP_ERROR_TEXT("ED2208 framebuffer allocation failed"));
+    }
+    uploaded = refreshing = false;
+    return mp_const_none;
+}
+
+mp_obj_t ed2208_upload(size_t n_args, const mp_obj_t* args)
+{
+    require_idle();
+    check_display_bus();
+    mp_buffer_info_t buffer;
+    mp_get_buffer_raise(args[0], &buffer, MP_BUFFER_READ);
+    int rotation = n_args > 1 ? mp_obj_get_int(args[1]) : 0;
+    if (buffer.len != 120000 || rotation < 0 || rotation > 3)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("expected 120000 packed bytes and rotation 0..3"));
+    }
+    const uint8_t* source = static_cast<const uint8_t*>(buffer.buf);
+    for (size_t index = 0; index < buffer.len; ++index)
+    {
+        unsigned hi = source[index] >> 4;
+        unsigned lo = source[index] & 15;
+        if (hi > 6 || hi == 4 || lo > 6 || lo == 4)
+        {
+            mp_raise_ValueError(MP_ERROR_TEXT("invalid ED2208 palette index"));
+        }
+    }
+    constexpr lgfx::bgr888_t palette[] = {
+        {0, 0, 0}, {255, 255, 255}, {255, 243, 56}, {191, 0, 0},
+        {0, 0, 0}, {100, 64, 255}, {67, 138, 28},
+    };
+    display_panel->setRotation(rotation);
+    int width = rotation & 1 ? 600 : 400;
+    int height = rotation & 1 ? 400 : 600;
+    for (int y = 0; y < height; ++y)
+    {
+        for (int x = 0; x < width; x += 2)
+        {
+            uint8_t pair = *source++;
+            display_panel->drawPixelPreclipped(x, y, palette[pair >> 4].get());
+            display_panel->drawPixelPreclipped(x + 1, y, palette[pair & 15].get());
+        }
+    }
+    // The source is consumed synchronously; only the native RGB frame remains.
+    uploaded = true;
+    return mp_const_none;
+}
+
+mp_obj_t ed2208_refresh_start(void)
+{
+    require_idle();
+    check_display_bus();
+    if (!uploaded)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("upload a frame before refreshing"));
+    }
+    uploaded = false;
+    display_bus.pixel_bytes = 0;
+    refresh_started = esp_timer_get_time();
+    refreshing = true;
+    int width = display_panel->getRotation() & 1 ? 600 : 400;
+    int height = display_panel->getRotation() & 1 ? 400 : 600;
+    display_panel->display(0, 0, width, height);
+    check_display_bus();
+    if (display_bus.pixel_bytes != 120000 || !display_panel->displayBusy())
+    {
+        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("ED2208 refresh did not start; keep rail on"));
+    }
+    return mp_const_none;
+}
+
+mp_obj_t ed2208_busy(void)
+{
+    require_panel();
+    bool busy = display_panel->displayBusy();
+    if (refreshing && busy && esp_timer_get_time() - refresh_started >= refresh_timeout_us)
+    {
+        mp_raise_OSError(MP_ETIMEDOUT);
+    }
+    if (!busy)
+    {
+        refreshing = false;
+    }
+    return mp_obj_new_bool(busy);
+}
+
+mp_obj_t ed2208_sleep(void)
+{
+    require_idle();
+    check_display_bus();
+    display_panel->setSleep(true);
+    check_display_bus();
+    return mp_const_none;
+}
+
+mp_obj_t ed2208_wake(void)
+{
+    require_idle();
+    check_display_bus();
+    display_panel->setSleep(false);
+    check_display_bus();
+    return mp_const_none;
+}
+
+mp_obj_t ed2208_close(void)
+{
+    if (display_panel != nullptr)
+    {
+        require_idle();
+        // A failed transfer must not permanently prevent a safe sleep/close retry.
+        display_bus.error = ESP_OK;
+        ed2208_sleep();
+        delete display_panel;
+        display_panel = nullptr;
+        uploaded = refreshing = false;
+    }
+    return mp_const_none;
+}
+
 mp_obj_t ed2208_contract(void)
 {
     mp_obj_t values[] = {
@@ -223,7 +412,7 @@ mp_obj_t ed2208_contract(void)
         MP_OBJ_NEW_SMALL_INT(wiring::display_dc),
         MP_OBJ_NEW_SMALL_INT(wiring::display_rst),
         MP_OBJ_NEW_SMALL_INT(wiring::display_busy),
-        mp_const_false,
+        mp_const_true,
     };
     return mp_obj_new_tuple(sizeof(values) / sizeof(values[0]), values);
 }

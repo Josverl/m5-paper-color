@@ -181,11 +181,12 @@ The board manifest includes
 [ed2208_native](../../boards/M5STACK_PAPERCOLOR/ed2208_native), which compiles
 the pinned M5GFX `Panel_ED2208` and ESP32 `Bus_SPI` implementation through
 small C/C++ hubs. It excludes UiFlow2, M5Unified, broad M5GFX panel/font/UI
-sources. The hardware spike now exposes `proof_start()` and `proof_busy()`,
-not a general-purpose allocator, upload or sleep API.
+sources. The original hardware spike exposed `proof_start()` and `proof_busy()`,
+not a general-purpose allocator, upload or sleep API. The subsequent
+[native backend](#native-ed2208-backend) adds that API.
 Its `contract()` result documents 400 x 600 geometry, 120,000 packed target
-bytes, SPI2, 4 MHz and the exact display pins; its final readiness flag is
-`False`: production backend readiness is still gated by `m5paco-b5l.11`.
+bytes, SPI2, 4 MHz and the exact display pins. The spike's final readiness flag
+was `False`; it is now `True` for the general backend API.
 
 On 2026-12-16, `python3 scripts/build_firmware.py 4` succeeded in the pinned
 IDF 5.5.6 container. After adding the shared SPI transport, the merged image
@@ -281,6 +282,64 @@ polling, with explicit timeout and allocation/transfer errors. Short synchronous
 native phases do not need chunking to satisfy an arbitrary latency target.
 Do not equate this fixed-pattern proof or
 compilation with that production contract.
+
+### Native ED2208 backend
+
+The [binding](../../boards/M5STACK_PAPERCOLOR/ed2208_native/ed2208_native.cpp)
+now exposes `init()`, `is_open()`, `upload(buffer, rotation=0)`,
+`refresh_start()`, `busy()`, `sleep()`, `wake()` and `close()`.
+The [ROMFS Display wrapper](../../romfs/lib/papercolor_display.py) coordinates
+the PMIC rail and provides cooperative `await display.wait(timeout_ms=45000)`.
+See the [display API and example](../peripherals/display.md#native-api).
+
+`upload` consumes exactly 120,000 bytes of high-nibble-first palette indices
+`0,1,2,3,5,6` synchronously, with rotations 0-3. It validates the complete frame
+before modifying the native image, copies into M5GFX's 720,000-byte BGR888
+frame, and retains no Python buffer, view or callback. The native panel also
+owns a 2,400-byte row-pointer table; transport scratch is a static 200-byte row.
+The packed input does **not** imply a packed retained framebuffer. That
+memory optimisation and the reusable drawing bridge remain separate work.
+
+Refresh-start transfers the full frame and starts the vendor AUTO sequence;
+long waveform completion is polled cooperatively. A native 40-second deadline
+surfaces ETIMEDOUT; the Python wait can impose an earlier deadline. Neither
+timeout cuts power. Upload/sleep/wake/close/restart refuse an active BUSY.
+SPI errors propagate explicitly, release transaction ownership, and permit a
+safe close retry only once the real BUSY input is idle. Init/reset and SPI
+upload are synchronous, not asyncio yield points. IDF requires
+`portMAX_DELAY` bus acquisition; all current clients complete synchronous
+transactions while holding the VM GIL rather than waiting on Python tasks.
+Threaded or independently scheduled native clients are not qualified here.
+
+The 2026-12-16 native-only build used the unchanged source/IDF/M5GFX pins and
+partition layout. Merged image: 1,878,224 bytes, SHA-256
+`f2c9e1d8f99abd92fe3f14ff5a770c45982e5eb2a00d7cec0399b46817c592e6`;
+application: 1,812,688 bytes, with 1,333,040 bytes free. Esptool verified the
+flashed bytes on PaperColor `441bf6c1333c0000`. The 50,920-byte Python ROMFS
+bundle was deployed separately. No LVGL dependency was imported.
+
+Four full refresh/sleep/wake-reset cycles passed twice, covering all rotations;
+the user confirmed the final six-color order and red/blue orientation markers.
+Clean-boot timing: init 59 ms, upload 107-128 ms, refresh-start 365 ms, completion
+14,946-15,066 ms, sleep 0 ms, wake/reset 31 ms, close 6 ms. An independent
+asyncio heartbeat ran 1,458-1,469 times per refresh, with gaps at most 16 ms.
+This is measured behavior, not a reinstated 100 ms acceptance threshold.
+
+Clean-boot PSRAM free fell from 8,319,968 to 7,598,792 at initialization.
+The test-inclusive PSRAM low-water was 6,896,316 bytes, and the main internal
+DMA heap low-water was 198,124 bytes. GC samples ranged from 29,024 to 392,976
+allocated bytes, including test buffers, asyncio and JSON reporting.
+These are allocator observations, not an isolated application memory budget.
+The deliberately exhausting allocation test ran **after** these samples;
+it raised native MemoryError, released ownership and allowed reinitialization.
+
+Three ELF-bound software fault cases also passed on the actual native API:
+transport error propagation/close recovery, ETIMEDOUT propagation, and an
+expired refresh deadline retaining power and refusing close until BUSY ended.
+No electrical fault was injected. Actual SD/display coexistence remains
+`m5paco-b5l.26`, not a claim of this backend qualification. Commands, complete
+historical failure evidence and the result matrix are in the authoritative
+[testing report](testing.md#production-display-backend-qualification-2026-12-16).
 
 `make firmware` initially stopped because unrelated `pyproject.toml` changes
 made `uv.lock` stale. The underlying standard-library-only build script above

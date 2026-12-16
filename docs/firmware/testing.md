@@ -221,3 +221,305 @@ float precision, host-only file access, and absent example C modules. Their
 complete names and any runner-supplied reasons remain in the upstream
 console/JSON report. They are
 distinct from the nine deliberately filtered hardware/OTA tests above.
+
+### Production display backend qualification, 2026-12-16
+
+Task: `m5paco-b5l.11`. Target: PaperColor serial `441bf6c1333c0000`,
+physical USB path `pci-0000:00:14.0-usb-0:2:1.0`. The other attached board is
+not part of this test. Source: MicroPython
+`52a96d352d6e8ff8a50bca72203e54b404bf6bbe`, project base `ecb70e3`
+plus the restored native backend changes.
+
+| Check | Current result |
+| --- | --- |
+| Host display lifecycle regression | 8 passed after fixes; focused Ruff formatting/lint and ty passed |
+| Native firmware build | Passed with pinned IDF 5.5.6; merged SHA-256 `f2c9e1d8f99abd92fe3f14ff5a770c45982e5eb2a00d7cec0399b46817c592e6` |
+| On-device backend tests | Runs 2 and 3: 2 unittest cases passed each, 0 failed/skipped; four refresh/rotation cycles and native allocation recovery |
+| Visual palette/rotation | Human confirmed final rotation: green/blue/red/yellow/white/black top-to-bottom, blue above red marker at lower left |
+| Native software faults | Fault run 3: 3 unittest cases passed, 0 failed/skipped |
+| SD/display coexistence | Separate task `m5paco-b5l.26`; not tested here |
+
+#### Historical host failures (before lifecycle fixes)
+
+Command:
+
+```sh
+python3 -m unittest discover -s tests/host -p 'test_papercolor_display.py' -v
+```
+
+Expected: all eight tests pass. Actual: six passed and two failed, exit 1.
+Allocation failure left the newly enabled rail on; a failed rail restoration
+left an old Python owner able to close a subsequently opened native display.
+The failing assertions and tracebacks were:
+
+```text
+FAIL: test_allocation_failure_restores_rail
+Traceback (most recent call last):
+  File "tests/host/test_papercolor_display.py", line 98, in test_allocation_failure_restores_rail
+    self.assertFalse(self.power.enabled)
+AssertionError: True is not false
+
+FAIL: test_failed_rail_restore_cannot_close_a_subsequent_owner
+Traceback (most recent call last):
+  File "tests/host/test_papercolor_display.py", line 114, in test_failed_rail_restore_cannot_close_a_subsequent_owner
+    self.assertTrue(self.native.open)
+AssertionError: False is not true
+```
+
+These are fake-transport host failures, not on-device observations.
+
+The first validation rerun stopped at `ruff check` before tests or typing:
+`SIM117` on the new nested context managers at line 109. `ruff check --fix`
+also exited 1 without changing that diagnostic (no automatic fix was available).
+It was combined manually before rerunning validation; neither invocation
+counts as a test pass.
+
+Build command: `python3 scripts/build_firmware.py 4`, log
+`build/ed2208-backend-build.log`. Merged image: 1,878,224 bytes;
+application: 1,812,688 bytes; application headroom: 1,333,040 bytes.
+
+#### Installed mpflash custom-board lookup failure
+
+Command:
+
+```sh
+mpflash --dir build/ed2208-backend-firmware --no-interactive flash \
+  --serial /dev/ttyACM0 --board M5STACK_PAPERCOLOR --port esp32 \
+  --version 1.30.0-preview --custom --method esptool \
+  --no-erase --no-format --no-retry
+```
+
+Installed mpflash `1.29.1b1` exited 1 **before writing**. Expected one custom
+board flashed; actual output (no traceback):
+
+```text
+Board M5STACK_PAPERCOLOR not found in board database
+Board M5STACK_PAPERCOLOR not found
+Firmware not found for M5STACK_PAPERCOLOR on /dev/ttyACM0, skipping
+No boards were flashed
+```
+
+Log: `build/ed2208-backend-flash.log`. The dedicated cache contains exactly one
+registered image and its SHA-256 equals the build. Use the already established
+`just flash PORT` esptool recipe instead; this does not change board selection,
+image, partition layout, or erase/format authorization.
+
+The redirected `just flash /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0`
+attempt exited 120 with an empty `build/ed2208-backend-esptool.log`; no write
+was established. `just --version` and `just --dry-run flash PORT` subsequently
+worked. The cause of the launcher failure is not established.
+
+Executing that recipe's exact checksum and esptool commands directly succeeded:
+
+```sh
+(cd build/M5STACK_PAPERCOLOR-romfs && sha256sum --check SHA256SUMS)
+esptool --chip esp32s3 \
+  --port /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --after watchdog-reset write-flash --flash-mode keep \
+  --flash-size keep --flash-freq keep 0x0 \
+  build/M5STACK_PAPERCOLOR-romfs/firmware.bin
+```
+
+Esptool 5.7.0 wrote 1,878,224 bytes, verified the flash hash, and watchdog-reset
+the target. Log: `build/ed2208-backend-direct-esptool.log`. The returning USB
+serial and MicroPython `_build='M5STACK_PAPERCOLOR'` match. ROMFS and the
+installed `unittest` remain readable; ROMFS0 is 1,048,576 bytes. The general
+native API imports and reports no open owner. This is flashing/import evidence,
+not yet a display test pass.
+
+#### Device run 1: test incompatibility (historical failure)
+
+The 50,920-byte source-only ROMFS bundle was deployed independently, and
+`papercolor_display.__file__` verified as `/rom/lib/papercolor_display.py`.
+The source directory's host-generated `__pycache__` was removed before building
+the deployed image.
+
+From `lib/micropython/tests`:
+
+```sh
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-tests.py \
+  --trace-output --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --jobs 1 --result-dir /home/jos/mypython/m5-paper-color/build/test-results/ed2208-backend-20261216-run1 \
+  /home/jos/mypython/m5-paper-color/tests/ed2208_backend.py
+```
+
+Expected: two unittest cases pass, covering four rotations and a real native
+allocation failure. Actual: zero cases passed, two errors, exit 1. Rotations
+0 and 1 completed (15,066/14,962 ms); rotation 2 reached an unsupported
+negative-step tuple slice. That test error left the native owner open, so the
+allocation test then correctly raised EBUSY rather than allocating another
+panel. No timeout or rail cut occurred.
+
+The complete failure output, expected output and diff are preserved under
+`build/test-results/ed2208-backend-20261216-run1/`; the tracebacks were:
+
+```text
+FAIL: test_cycles <class 'BackendTests'>
+Traceback (most recent call last):
+  File "/lib/unittest.py", line 358, in run_one
+  File "<stdin>", line 129, in test_cycles
+  File "asyncio/core.py", line 1, in run
+  File "asyncio/core.py", line 1, in run_until_complete
+  File "asyncio/core.py", line 1, in run_until_complete
+  File "<stdin>", line 67, in exercise
+  File "<stdin>", line 39, in pattern
+NotImplementedError: only slices with step=1 (aka None) are supported
+
+FAIL: test_native_allocation_failure <class 'BackendTests'>
+Traceback (most recent call last):
+  File "/lib/unittest.py", line 358, in run_one
+  File "<stdin>", line 142, in test_native_allocation_failure
+OSError: [Errno 16] EBUSY
+```
+
+The test now uses an explicit reverse palette and closes an idle panel on
+unexpected test errors. It never removes power or closes a panel still BUSY.
+The rerun also records an independent asyncio heartbeat during `Display.wait()`.
+
+#### Device run 2: backend pass
+
+Same command, firmware and ROMFS as run 1, with result directory
+`build/test-results/ed2208-backend-20261216-run2` and the corrected host test.
+The runner and `_results.json` report one passing script, two passing unittest
+cases, zero failures, no skips. All four rotations refreshed successfully.
+Initialization: 58 ms; upload: 107-127 ms; refresh-start: 365 ms;
+completion (including refresh-start): 14,946-15,072 ms; sleep: 0 ms;
+wake/reset: 31 ms; close: 6 ms. Independent asyncio heartbeat counts were
+1,458-1,470 per refresh, with measured maximum gaps of 10-13 ms.
+
+The test rejects invalid lengths, rotations and palette nibbles before upload,
+mutates/deletes the caller's source before refreshing, refuses close/sleep/wake/
+upload/restart during actual BUSY, verifies deadline errors retain rail and
+owner, and recovers after exhausting memory enough to fail native framebuffer
+allocation. Native reinitialization after that allocation failure also passed.
+The user confirmed the final rotation's expected palette and marker positions.
+
+The log records GC/native/PSRAM/DMA samples. Because the previous failed run's
+memory-pressure test already lowered the boot-wide allocator minima, those
+run-2 minima are **not isolated peak measurements**.
+
+#### Native fault-injection method
+
+The [fault cases](../../tests/ed2208_faults.py) require runner `--via-mpy --begin`
+prologue setting `sys.modules["_ed2208_fault_addresses"]` to the exact flashed ELF's
+`display_bus.error` and `refresh_started` addresses. Never reuse addresses
+after rebuilding without resolving them again and verifying the flashed image.
+This tests real native branches without shipping a fault-injection API.
+It writes only those two RAM state variables, never peripheral registers or
+the physical BUSY signal. It does not simulate an electrical SPI fault.
+
+For merged SHA-256
+`f2c9e1d8f99abd92fe3f14ff5a770c45982e5eb2a00d7cec0399b46817c592e6`,
+the pinned IDF container's `xtensa-esp32s3-elf-gdb --batch
+build/M5STACK_PAPERCOLOR-romfs/micropython.elf` resolved:
+
+```text
+p/x &'(anonymous namespace)::display_bus'.error  -> 0x3fca49bc
+p/x &'(anonymous namespace)::refresh_started'    -> 0x3fca49a8
+p sizeof('(anonymous namespace)::refresh_started') -> 8
+```
+
+The first offline GDB attempt used an incorrectly escaped quote and failed
+parsing before device access; the corrected expressions above succeeded.
+The image-specific prologue was temporarily stored at
+`build/ed2208-fault-addresses.py`; its contents are recorded below.
+Transport errors are injected only while idle. The refresh-deadline case uses
+an actual refresh and temporarily expires its timestamp, verifies ETIMEDOUT
+and EBUSY/power retention, restores the timestamp, and cooperatively waits
+for real completion.
+
+The initial invocation was interrupted before launch: no result directory,
+log or active process existed afterward. After renewed user permission, the
+running application was hashed directly through `esp32.Partition.RUNNING`;
+its SHA-256 matched the exact built application:
+`305a9c1c451ea45bc3c9d2a901f3fc941d57bbd3a68079e9fc2379b213546dc9`.
+No reflash was necessary. The independent host display/PMIC/SD run passed
+26 tests (`PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=tests/host python3 -m unittest
+test_papercolor_display test_m5pm1 test_papercolor_sd -v`).
+
+#### Fault run 1: missing injected fixture (historical failure)
+
+The backend-runner command above was used with `--begin
+/home/jos/mypython/m5-paper-color/build/ed2208-fault-addresses.py`, test
+`tests/ed2208_faults.py`, and result directory
+`build/test-results/ed2208-faults-20261216-run1`. Expected: three fault cases
+pass. Actual: exit 1 before any fault injection; this checkout only executes
+the `--begin` prologue in `--via-mpy` mode. The test attempted to skip from
+`setUp`, which this installed MicroPython unittest did not catch:
+
+```text
+Traceback (most recent call last):
+  File "<stdin>", line 75, in <module>
+  File "/lib/unittest.py", line 421, in main
+  File "/lib/unittest.py", line 236, in run
+  File "/lib/unittest.py", line 221, in run
+  File "/lib/unittest.py", line 389, in _run_suite
+  File "/lib/unittest.py", line 351, in run_one
+  File "<stdin>", line 20, in setUp
+  File "/lib/unittest.py", line 78, in skipTest
+SkipTest: requires exact flashed ELF addresses via runner --begin
+```
+
+Full expected/actual output and runner comparison remain in that run directory.
+The corrected invocation adds `--via-mpy`. Missing fixtures now produce the
+upstream-supported whole-script `SKIP`, not a misleading unittest error.
+
+Fault run 2 added `--via-mpy` and used result directory
+`build/test-results/ed2208-faults-20261216-run2`, but failed before test execution:
+
+```text
+Traceback (most recent call last):
+  File "<stdin>", line 40, in <module>
+AttributeError: 'module' object has no attribute '_ed2208_fault_addresses'
+```
+
+The prologue attempted to add an attribute to MicroPython's fixed `sys` module.
+The fixture now uses the writable `sys.modules` mapping instead. No RAM fault
+state was changed in either failed invocation.
+
+#### Fault run 3: pass
+
+The same runner command used `--via-mpy --begin
+/home/jos/mypython/m5-paper-color/build/ed2208-fault-addresses.py` with result
+directory `build/test-results/ed2208-faults-20261216-run3`.
+One script passed, three unittest cases passed, zero failures or skips.
+Both native error codes propagated while retaining the rail, and close
+recovered from a latched transport error. Expiring the native refresh timestamp
+during actual BUSY raised ETIMEDOUT; close still raised EBUSY, the timestamp
+was restored, and cooperative waiting completed the physical refresh.
+
+For this exact image only, the prologue contents were:
+
+```python
+import sys
+sys.modules["_ed2208_fault_addresses"] = (0x3FCA49BC, 0x3FCA49A8)
+```
+
+Re-resolve the ELF symbols and compare the running application hash before
+reusing this method. These are native software-state tests, not electrical
+SPI/BUSY fault injection.
+
+#### Device run 3: clean-boot measurements
+
+After confirming no native owner and resetting only the selected board,
+the backend run command was repeated with result directory
+`build/test-results/ed2208-backend-20261216-run3`.
+One script/two unittest cases passed, zero failures or skips. All four
+refresh/sleep/wake-reset cycles passed again. Init: 59 ms; upload: 107-128 ms;
+refresh-start: 365 ms; completion: 14,946-15,066 ms; sleep: 0 ms;
+wake/reset: 31 ms; close: 6 ms. Independent heartbeat maximum gap: 16 ms.
+
+PSRAM free before/after init: 8,319,968/7,598,792 bytes; test-inclusive
+low-water: 6,896,316 bytes. Main internal DMA heap free before/after init:
+201,896/198,124 bytes; low-water: 198,124 bytes. GC allocation samples:
+29,024-392,976 bytes. Test patterns and instrumentation are included.
+The native allocation-exhaustion case ran afterward, so it did not contaminate
+these recorded pre-exhaustion minima.
+
+All board test invocations were sequential on this one board; no multi-tests
+were run, and the other attached device was not opened or flashed.
+
+Final focused Ruff formatting/lint and ty checks passed. The project-wide ty
+run from the preceding worktree audit still has four pre-existing diagnostics
+in unchanged `papercolor_rgb.py`; this task does not claim a clean full-project
+typing baseline.

@@ -48,13 +48,12 @@ The [optional display-framework design](../software/display-frameworks.md)
 evaluates a GUI-free drawing API, nano-gui then LVGL, and the original micro-gui
 option. It covers native buffer ownership, cooperative refresh, build options
 and the dependency-linked Beads plan; u8g2 is conditional on measured RAM need.
-The [native hardware proof](../firmware/build.md#hardware-qualification-2026-12-16)
-now verifies all six colors and three full refresh/reset cycles. It is not a
-production display API: it only draws a fixed proof pattern. The measured
-394 ms synchronous conversion/upload is acceptable for baseline bring-up;
-responsiveness optimisation is deferred to `m5paco-b5l.27`. Framework adapters
-and the general backend API remain unimplemented; long BUSY waits must still
-allow cooperative polling.
+The original [native hardware proof](../firmware/build.md#hardware-qualification-2026-12-16)
+verified all six colors and three full refresh/reset cycles with a fixed pattern.
+The [general native backend](../firmware/build.md#native-ed2208-backend) now
+supports application-supplied frames, all four rotations and cooperative long
+BUSY waits. Framework/drawing adapters remain separate work; responsiveness
+optimisation is deferred to `m5paco-b5l.27`.
 
 Memory calculations, not measured allocations:
 
@@ -69,6 +68,50 @@ mapping: its numeric values are not automatically correct six-color indices.
 
 Use full vendor-style refreshes initially. Fast/interrupted-refresh community
 experiments are not a validated safe default and are not adopted here.
+
+## Native API
+
+Deploy [papercolor_display.py](../../romfs/lib/papercolor_display.py) through
+ROMFS independently of the native firmware build. For example, display white:
+
+```python
+import asyncio
+from papercolor_display import Display
+
+
+async def main():
+    display = Display()
+    display.upload(b"\x11" * 120000)
+    display.refresh_start()
+    await display.wait()
+    display.close()
+
+
+asyncio.run(main())
+```
+
+Only one display may be open. `Display(power=None)` enables the PMIC display
+rail and initializes the native panel; optionally inject an existing power
+controller. `upload(buffer, rotation=0)` accepts a readable 120,000-byte
+buffer, with the first pixel in the high nibble. Allowed colors are listed
+above. Rotation 0/2 uses 400 x 600 logical row order; rotation 1/3 uses
+600 x 400. The entire frame is checked before conversion; an invalid upload
+does not replace a previously valid one. The source may be reused or freed
+once upload returns; the backend retains a native RGB888 copy.
+
+Each successful upload permits one `refresh_start()`. Poll `busy()` or
+`await wait(timeout_ms=45000)` before `sleep()`, `wake()` or `close()`.
+AUTO already sleeps the controller at refresh completion; `wake()` resets it
+without changing the displayed image. `close()` is idempotent and restores
+the original rail state, including leaving a previously enabled rail enabled.
+Close before resetting the VM or transferring ownership to another application.
+
+OSError/ETIMEDOUT is not permission to remove power: let physical BUSY finish
+before retrying close. Close refuses an active panel and leaves the rail
+enabled after a shutdown/transport failure. Allocation failure before panel
+initialization restores the previous rail state. Other initialization errors
+leave the rail enabled deliberately; investigate them rather than forcing
+power off. Direct PMIC manipulation can bypass these lifecycle safeguards.
 
 ## Device acceptance points
 
