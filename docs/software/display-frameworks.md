@@ -59,8 +59,11 @@ Preserve upstream source licenses and attribution for every bundled component.
 
 The current [firmware](../firmware/build.md) is upstream MicroPython
 `52a96d352d6e8ff8a50bca72203e54b404bf6bbe`, ESP-IDF 5.5.6, 8 MiB PSRAM,
-16 MiB flash and a 3 MiB application partition. It has **no native display
-module yet**. Python board buses are lazily owned by
+16 MiB flash and a 3 MiB application partition. It has **no
+production display API yet**; the
+[native hardware proof](../firmware/build.md#hardware-qualification-2026-12-16)
+has verified six colors and three refresh/reset cycles, but blocks the VM
+during conversion/upload. Python board buses are lazily owned by
 [`papercolor.Board`](../../romfs/lib/papercolor.py).
 
 The first spike must settle:

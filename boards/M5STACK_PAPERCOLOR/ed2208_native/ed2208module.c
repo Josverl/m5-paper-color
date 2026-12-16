@@ -4,6 +4,8 @@
 #include "shared_spi.h"
 
 static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_contract_obj, ed2208_contract);
+static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_proof_start_obj, ed2208_proof_start);
+static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_proof_busy_obj, ed2208_proof_busy);
 static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_sd_spi_obj_obj, ed2208_sd_spi_obj);
 static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_spi_ready_obj, ed2208_spi_ready);
 static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_spi_sd_ready_obj, ed2208_spi_sd_ready);
@@ -11,6 +13,8 @@ static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_spi_sd_ready_obj, ed2208_spi_sd_ready);
 static const mp_rom_map_elem_t ed2208_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_ed2208_native) },
     { MP_ROM_QSTR(MP_QSTR_contract), MP_ROM_PTR(&ed2208_contract_obj) },
+    { MP_ROM_QSTR(MP_QSTR_proof_start), MP_ROM_PTR(&ed2208_proof_start_obj) },
+    { MP_ROM_QSTR(MP_QSTR_proof_busy), MP_ROM_PTR(&ed2208_proof_busy_obj) },
     { MP_ROM_QSTR(MP_QSTR_sd_spi), MP_ROM_PTR(&ed2208_sd_spi_obj_obj) },
     { MP_ROM_QSTR(MP_QSTR_spi_ready), MP_ROM_PTR(&ed2208_spi_ready_obj) },
     { MP_ROM_QSTR(MP_QSTR_sd_ready), MP_ROM_PTR(&ed2208_spi_sd_ready_obj) },

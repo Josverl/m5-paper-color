@@ -5,7 +5,6 @@
 
 from micropython import const
 
-
 DEFAULT_ADDR = const(0x6E)
 
 REG_DEVICE_ID = const(0x00)
@@ -14,6 +13,7 @@ REG_PWR_CFG = const(0x06)
 REG_GPIO_MODE = const(0x10)
 REG_GPIO_OUT = const(0x11)
 REG_GPIO_IN = const(0x12)
+REG_GPIO_DRV = const(0x13)
 REG_GPIO_PULL = const(0x14)
 
 PWR_CHARGE = const(1 << 0)
@@ -171,6 +171,8 @@ class M5PM1:
     def _set_gpio_output(self, gpio, enabled):
         enabled = self._check_bool(enabled)
         bit = 1 << gpio
+        if enabled and gpio == GPIO_DISPLAY:
+            self._update_byte(REG_GPIO_DRV, bit, 0)
         output = self._read(REG_GPIO_OUT, 1)[0]
         previous = bool(output & bit)
         updated_output = (output | bit) if enabled else (output & ~bit)
@@ -193,10 +195,7 @@ class M5PM1:
         try:
             data = self.i2c.readfrom_mem(self.addr, reg, length)
         except OSError as error:
-            raise OSError(
-                "m5pm1 read failed at 0x%02x register 0x%02x: %s"
-                % (self.addr, reg, error)
-            ) from error
+            raise OSError("m5pm1 read failed at 0x%02x register 0x%02x: %s" % (self.addr, reg, error)) from error
         self._sleep_us(500)
         return data
 
@@ -205,10 +204,7 @@ class M5PM1:
         try:
             self.i2c.writeto_mem(self.addr, reg, data)
         except OSError as error:
-            raise OSError(
-                "m5pm1 write failed at 0x%02x register 0x%02x: %s"
-                % (self.addr, reg, error)
-            ) from error
+            raise OSError("m5pm1 write failed at 0x%02x register 0x%02x: %s" % (self.addr, reg, error)) from error
         self._sleep_us(500)
 
     def _ensure_open(self):

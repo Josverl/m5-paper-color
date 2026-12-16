@@ -48,7 +48,10 @@ The [optional display-framework design](../software/display-frameworks.md)
 evaluates a GUI-free drawing API, nano-gui then LVGL, and the original micro-gui
 option. It covers native buffer ownership, cooperative refresh, build options
 and the dependency-linked Beads plan; u8g2 is conditional on measured RAM need.
-No framework or native display module is implemented by this research.
+The [native hardware proof](../firmware/build.md#hardware-qualification-2026-12-16)
+now verifies all six colors and three full refresh/reset cycles. It is not a
+production display API: conversion/upload still blocks the VM for 394 ms.
+Framework adapters and the cooperative backend remain unimplemented.
 
 Memory calculations, not measured allocations:
 

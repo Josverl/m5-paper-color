@@ -6,7 +6,6 @@ import types
 import unittest
 from pathlib import Path
 
-
 MODULE_PATH = Path(__file__).parents[2] / "romfs" / "lib" / "m5pm1.py"
 
 
@@ -119,6 +118,19 @@ class M5PM1Tests(unittest.TestCase):
         self.assertEqual(bus.writes[-2][1:], (self.module.REG_GPIO_MODE, b"\x08"))
         self.assertEqual(bus.writes[-1][1:], (self.module.REG_GPIO_OUT, b"\x08"))
 
+    def test_display_enable_drives_high_instead_of_leaving_open_drain(self):
+        bus = FakeI2C()
+        bus.registers[self.module.REG_GPIO_OUT] = 0x01
+        bus.registers[self.module.REG_GPIO_MODE] = 0x09
+        bus.registers[0x13] = 0x1F
+        controller = self.module.M5PM1(bus)
+
+        self.assertTrue(controller.set_display_power(True))
+
+        self.assertEqual(bus.registers[0x13], 0x1E)
+        self.assertEqual(bus.registers[self.module.REG_GPIO_OUT], 0x01)
+        self.assertEqual(bus.registers[self.module.REG_GPIO_MODE], 0x09)
+
     def test_sd_detect_prepares_active_low_input_and_restores_exact_state(self):
         bus = FakeI2C()
         bus.registers[self.module.REG_GPIO_MODE] = 0x12
@@ -145,9 +157,7 @@ class M5PM1Tests(unittest.TestCase):
         bus.read_error = cause
         controller = self.module.M5PM1(bus)
 
-        with self.assertRaisesRegex(
-            OSError, "read failed at 0x6e register 0x06: missing ACK"
-        ) as cm:
+        with self.assertRaisesRegex(OSError, "read failed at 0x6e register 0x06: missing ACK") as cm:
             controller.get_power_config()
 
         self.assertIs(cm.exception.__cause__, cause)
@@ -160,9 +170,7 @@ class M5PM1Tests(unittest.TestCase):
         controller = self.module.M5PM1(bus)
         bus.write_error = cause
 
-        with self.assertRaisesRegex(
-            OSError, "write failed at 0x6e register 0x06: bus busy"
-        ) as cm:
+        with self.assertRaisesRegex(OSError, "write failed at 0x6e register 0x06: bus busy") as cm:
             controller.set_rgb_power(True)
 
         self.assertIs(cm.exception.__cause__, cause)

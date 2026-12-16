@@ -36,6 +36,11 @@ previous state and use read-modify-write operations, so unrelated register
 bits are preserved. It deliberately excludes charging, battery limits,
 power-button policy, shutdown and download commands.
 
+Enabling the display also selects push-pull drive for PYG0 (register `0x13`,
+bit 0). A high output latch in open-drain mode did not power the display
+correctly during the native hardware proof. Reading the latch alone is not
+proof of a working rail.
+
 ```python
 import papercolor
 

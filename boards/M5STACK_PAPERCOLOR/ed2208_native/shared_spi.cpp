@@ -29,7 +29,8 @@ esp_err_t add_display_device()
     spi_device_interface_config_t config = {};
     config.clock_speed_hz = 4'000'000;
     config.mode = 0;
-    config.spics_io_num = display_cs;
+    // The M5GFX adapter holds CS across command/data and row transfers.
+    config.spics_io_num = -1;
     config.queue_size = 2;
     config.flags = SPI_DEVICE_HALFDUPLEX;
     return spi_bus_add_device(host, &config, &display_device);

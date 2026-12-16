@@ -181,10 +181,11 @@ The board manifest includes
 [ed2208_native](../../boards/M5STACK_PAPERCOLOR/ed2208_native), which compiles
 the pinned M5GFX `Panel_ED2208` and ESP32 `Bus_SPI` implementation through
 small C/C++ hubs. It excludes UiFlow2, M5Unified, broad M5GFX panel/font/UI
-sources, and exposes no allocator, init, upload, refresh or sleep operation.
+sources. The hardware spike now exposes `proof_start()` and `proof_busy()`,
+not a general-purpose allocator, upload or sleep API.
 Its `contract()` result documents 400 x 600 geometry, 120,000 packed target
 bytes, SPI2, 4 MHz and the exact display pins; its final readiness flag is
-`False`.
+`False`: production backend readiness is still gated by `m5paco-b5l.11`.
 
 On 2026-12-16, `python3 scripts/build_firmware.py 4` succeeded in the pinned
 IDF 5.5.6 container. After adding the shared SPI transport, the merged image
@@ -201,7 +202,7 @@ cleanup. The current M5GFX BGR888 route remains a 720,000-byte retained-buffer
 reference; the 120,000-byte packed backend is a target, not implemented by
 this build.
 
-`ed2208_native` now owns one IDF SPI2 host and registers display CS44 plus a
+`ed2208_native` now owns one IDF SPI2 host and registers a display device plus a
 switchable SD device at the selected baud. The `SharedSD` Python-compatible
 transport implements `init`, `write`, `readinto` and `write_readinto`.
 `papercolor.spi()` returns that transport on the native-module firmware instead
@@ -209,6 +210,74 @@ of creating an independent `machine.SPI(1)` owner. A `deinit()` removes only
 the SD device; it does not free a bus while the display client may remain.
 Calling `Board.spi()` on firmware predating this module fails explicitly;
 rebuild/flash is required before display/SD coexistence work.
+
+#### Hardware qualification, 2026-12-16
+
+The [native proof](../../boards/M5STACK_PAPERCOLOR/ed2208_native/ed2208_native.cpp)
+binds the unchanged pinned M5GFX panel to a small synchronous IDF transport,
+using the existing SPI2 owner rather than initializing M5GFX's separate SPI
+host. M5GFX holds software CS44 across command/data and row transfers; the
+adapter acquires/releases the IDF bus around those transactions. It releases
+the bus during the panel's AUTO refresh. Pinned IDF accepts only
+`portMAX_DELAY` for bus acquisition; bounded/cooperative arbitration remains
+a production-driver requirement.
+
+The first hardware attempt found a real PMIC prerequisite: PYG0's output
+latch was high but its drive register `0x13` still selected open-drain.
+`M5PM1.set_display_power(True)` now clears bit 0 to select vendor-required
+push-pull, preserving the other GPIO drive bits. The regression test fails
+without this change. A second visual check caught RGB integers incorrectly
+passed as M5GFX's raw BGR888 values; the proof now uses `bgr888_t` and checks
+every converted byte against the expected six-color packed pattern.
+
+On PaperColor USB serial `441bf6c1333c0000`, the final
+[hardware test](../../tests/ed2208_proof.py) passed three full
+upload/AUTO-refresh/deep-sleep/reset cycles. The human observer confirmed all
+six equal bands in order: black, white, yellow, red, blue, green.
+Each upload checked and sent exactly 120,000 bytes (`00/11/22/33/55/66`).
+Repeated starts during BUSY raised `OSError(16)` without resetting the panel.
+Each refresh completed in 15,046-15,168 ms, with a maximum BUSY polling gap
+of 20 ms. The display rail remained enabled throughout each refresh.
+
+Measured initialization was 55-57 ms; drawing/conversion/upload blocked the VM
+for **394 ms**, so this proof **does not meet** the production 100 ms heartbeat
+target. Init/reset and ignored vendor wait results also need split-phase
+handling in `.11`. A failed earlier attempt left the rail on after timeout;
+the test raises `OSError(116)` at 45 seconds rather than removing power.
+Allocation/transfer fault injection and actual SD/display overlap remain open.
+
+The C++ panel owns its 720,000-byte BGR888 PSRAM frame and 2,400-byte row-pointer
+table. No Python buffer/callback is retained and no VM root is needed by this
+proof. A synchronous 200-byte native row scratch is consumed before reuse;
+IDF may allocate DMA bounce storage. Destruction frees the frame/table after
+upload, before Python resumes; AUTO no longer needs those pixels. Sampled
+native retained growth at init was 724,632 bytes on first use and 723,336
+thereafter, including transport/allocator overhead. The PSRAM boot low-water
+fell from 8,319,968 to 7,598,792 free bytes; main internal DMA heap low-water
+fell from 199,640 to 198,496 bytes. These are boot low-water observations,
+not isolated per-operation peaks. GC allocation grew from 16,208 to 18,592
+bytes including test reporting; three cycles showed stable native free memory.
+The packed 120,000-byte retained backend remains unimplemented; an RGB565
+adapter would add 480,000 bytes to the vendor frame.
+
+The qualified native image uses the existing MicroPython/IDF/M5GFX pins and
+preserves the MIT/FreeBSD source notices. Merged size: 1,876,368 bytes;
+application: 1,810,832 bytes; application headroom: 1,334,896 bytes.
+Merged SHA-256:
+`ef73b8c4b9326616f8aa08dae2be3e3359a1778b944e0a5e762b87a5027ba2d5`.
+Esptool verified the flashed hash; the corrected Python PMIC driver was
+deployed separately in ROMFS. Reproduce the destructive-to-display test only
+on the selected board with:
+
+```sh
+mpremote connect /dev/ttyACM0 run tests/ed2208_proof.py
+```
+
+For `.11`, keep a rooted buffer-protocol source or a native immutable snapshot
+until upload completes. Separate bounded init/reset, conversion/upload,
+refresh-start, BUSY/completion and sleep/close, with explicit timeout and
+allocation/transfer errors. Do not equate this fixed-pattern proof or
+compilation with that production contract.
 
 `make firmware` initially stopped because unrelated `pyproject.toml` changes
 made `uv.lock` stale. The underlying standard-library-only build script above
