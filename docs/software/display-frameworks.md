@@ -148,6 +148,62 @@ without introducing a new latency gate.
 
 ## Optional nano-gui adapter: first framework
 
+The opt-in [profile](../../profiles/nano-gui) now uses the researched
+`7de5e22a54ad8790f35eb62206920ba62556f395` submodule revision.
+[`color_setup.SSD`](../../profiles/nano-gui/color_setup.py) subclasses the
+existing packed Canvas; it adds only nearest-six-color `rgb`, the upstream
+two-entry BoolPalette and nano-gui registry setup/cleanup. It does not allocate
+another full framebuffer or acquire the display merely by importing.
+The first upstream `refresh()` commits the composed page rather than an
+unnecessary blank waveform. All inherited commit/wait/cancellation rules apply.
+
+Build the selected source-only ROMFS image without USB access:
+
+```sh
+git submodule update --init lib/micropython-nano-gui
+python3 scripts/build_nano_gui_romfs.py
+```
+
+The [builder](../../scripts/build_nano_gui_romfs.py) checks the source pin,
+stages baseline plus profile in an automatically cleaned temporary directory,
+and packages only BoolPalette, colors, Writer/CWriter, nano-gui, Label and
+Meter, preserving the upstream MIT license. The tiny
+[font interface](../../profiles/nano-gui/nanogui_font.py) reuses the firmware's
+built-in 8x8 glyphs; no extra font package or differently licensed font bitmap
+is bundled. The resulting source-only image is 83,598 bytes.
+
+On the explicitly selected, idle PaperColor with the native backend installed,
+deploy to the already confirmed ROMFS0 partition (this replaces its contents):
+
+```sh
+mpremote connect PORT resume romfs --partition 0 deploy build/nano-gui.romfs
+mpremote connect PORT soft-reset exec "import asyncio, nanogui_demo; asyncio.run(nanogui_demo.main())"
+```
+
+[`nanogui_demo.main(rotation=1)`](../../profiles/nano-gui/nanogui_demo.py)
+explicitly owns the display and the existing Buttons event layer. A/B select
+previous/next sensor or clock pages; C returns to sensors. Samples are taken
+on page changes, not continuously committed. The example polls inputs while an
+explicit application task drains refreshes, observes that task's errors and
+drains BUSY before shutdown on cancellation. Nano-gui supplies no input owner.
+The native font remains small, and a complete physical update still takes
+about 15 seconds; this is deliberately not an animated GUI.
+
+The [device qualification](../firmware/testing.md#optional-nano-gui-qualification-2026-12-16)
+passed native CWriter pixel comparison, portrait/landscape label/meter drawing,
+synthetic application button events, latest-only pending content, 60 unchanged
+seconds, explicit timeout/cancellation and complete-example safe shutdown.
+Physical button presses and new visual GUI inspection were not performed;
+they remain part of whole-profile qualification `.23`, not implied by the
+automated results. Memory/startup and ~1-second instrumented heartbeat maxima
+are recorded, not hidden behind a sub-100-ms claim.
+
+Nothing from this profile is staged in baseline `romfs`. Restore a separately
+built baseline ROMFS image to remove nano-gui entirely. The existing GUI-free
+Canvas/dashboard need no optional package.
+
+### Adapter design constraints
+
 Provide a thin `color_setup.py` for the shared `FrameBuffer` subclass, with
 `width`, `height`, `rgb`, a CWriter-compatible two-entry palette and `show`.
 Deploy only the selected nano-gui core, fonts and widgets through ROMFS. Its

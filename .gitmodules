@@ -46,3 +46,6 @@
 [submodule "lib/lv_binding_micropython"]
 	path = lib/lv_binding_micropython
 	url = https://github.com/lvgl/lv_binding_micropython.git
+[submodule "lib/micropython-nano-gui"]
+	path = lib/micropython-nano-gui
+	url = https://github.com/peterhinch/micropython-nano-gui.git

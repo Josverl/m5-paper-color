@@ -697,3 +697,106 @@ ty check --extra-search-path romfs/lib \
   --extra-search-path upstream/micropython/micropython-lib/python-stdlib/unittest \
   tests/shared_spi.py
 ```
+
+### Optional nano-gui qualification, 2026-12-16
+
+Task `m5paco-b5l.20`; nano-gui pinned as a submodule at
+`7de5e22a54ad8790f35eb62206920ba62556f395`. Same PaperColor and native
+firmware as above. The opt-in profile is independent of baseline ROMFS:
+`python3 scripts/build_nano_gui_romfs.py` built **83,598 bytes**, selecting six
+unmodified upstream core/widget/palette modules plus their MIT license.
+CWriter's font interface reuses MicroPython's built-in font; no separately
+licensed font bitmap is copied. Profile imports do not acquire a display.
+
+Both clients were confirmed closed before replacing the known 1 MiB ROMFS0
+partition with `build/nano-gui.romfs`, followed by an approved board reset.
+No firmware build/flash or repartitioning was needed.
+
+| Board/check | Result |
+| --- | --- |
+| PaperColor actual CWriter palette blit | Passed against native text pixels |
+| Portrait/landscape label and humidity meter composition | Passed |
+| Button-queue-driven page selection | Passed with explicitly synthetic PRESS events |
+| One immutable active + latest pending image | Passed in both orientations |
+| 60-second unchanged upstream refresh calls | Passed: 60,060 ms, zero extra refresh |
+| Timeout, cancelled waiter and BUSY-safe GUI close | Passed |
+| Full example cancellation lifecycle | Passed in run 2: cancellation drained actual BUSY and closed |
+| New physical button presses / visual GUI inspection | Not performed; user unavailable |
+
+#### Device run 1
+
+```sh
+cd lib/micropython/tests
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-tests.py \
+  --trace-output \
+  --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --jobs 1 \
+  --result-dir /home/jos/mypython/m5-paper-color/build/test-results/nanogui-20261216-run1 \
+  /home/jos/mypython/m5-paper-color/tests/nanogui_adapter.py
+```
+
+Exit 0; one script/one unittest case passed, no failures or skips. This run
+preceded adding the explicit full-example cancellation case. The four physical
+refreshes took 30,452/30,249 ms per orientation's first/latest pair. There was
+no initial blank refresh. Real SHT40/RX8130 readings populated labels/meter.
+Upstream CWriter's "ABC" pixels matched native text exactly on the packed
+surface. Real application button queues were fed PRESS events; this verifies
+event consumption/composition, not newly generated electrical button edges.
+Closing removed device entries from nano-gui/Writer registries.
+
+Source-only imports took 274 ms. The independent 5 ms heartbeat's maximum gap
+was 1,001 ms including native steps, drawing and test instrumentation; no
+arbitrary 100 ms gate was introduced. GC allocated samples before/imported/
+portrait/landscape/closed were 37,040 / 58,528 / 541,184 / 782,176 / 540,496
+bytes. PSRAM free samples were 8,320,372 / 8,254,832 / 6,615,736 / 6,091,448 /
+6,812,348 bytes; sampled minimum-free field 6,091,448, largest free block at
+that point 5,767,168. Main DMA minimum-free field was 197,736 bytes.
+Measurements include the test's retained Writer/Canvas references, hashes,
+garbage awaiting collection and output instrumentation, not just live
+application allocations; closed is not an all-locals-released leak benchmark.
+
+Focused Ruff/ty passed with ROMFS, profile, pinned upstream and existing
+unittest source search paths. Eight existing button host tests passed.
+
+#### Device run 2: full-example cancellation
+
+Repeated the run-1 command with isolated result directory
+`build/test-results/nanogui-20261216-run2` after adding the full-example
+cancellation case. Exit 0; one script/two unittest cases passed, zero failures,
+skips or ignored tests. The original widget/rotation/coalescing checks passed
+again: 30,452/30,489 ms for each first/latest pair and 60,060 ms unchanged
+without another refresh. Imports: 276 ms; measured maximum heartbeat gap:
+1,003 ms. This was a VM soft-reset run: native heap low-water fields can retain
+the preceding run's history, so run 1 remains the clean-boot memory reference.
+
+The second case ran the actual `nanogui_demo.main()`, cancelled its task during
+physical BUSY, and awaited its cleanup. It propagated CancelledError only after
+the waveform completed, the application waiter drained, buttons closed and the
+native owner was released. This covers the complete example, not only direct
+adapter calls. A separate CPython-configured
+`ty check --config-file /dev/null scripts/build_nano_gui_romfs.py` also passed;
+the host builder is not checked against MicroPython's reduced stdlib stubs.
+
+#### Restored GUI-free baseline
+
+Before removing the opt-in profile, a targeted probe confirmed the setup and
+example origins `/rom/color_setup.py` and `/rom/nanogui_demo.py`, with no native
+owner open. Restored the existing 55,342-byte `build/framebuffer-bridge.romfs`
+to ROMFS0 and reset. Directory assertions then confirmed `gui`,
+`color_setup.py` and `nanogui_demo.py` absent from the mounted ROMFS.
+
+Ran the same upstream runner/port/jobs selection against
+`tests/framebuffer_bridge.py`, using isolated result directory
+`build/test-results/nanogui-baseline-20261216-run1`. Exit 0; one script/one
+unittest case passed, zero failures, skips or ignored tests. The useful sensor/
+RTC dashboard, clipping/blit/packing, latest-only commits, 60,060 ms unchanged
+with no extra refresh, invalid palette, cancellation and safe shutdown all
+passed with nano-gui entirely absent. Maximum heartbeat gap: 868 ms.
+This was a clean board reset; memory samples matched the earlier `.24` run.
+The native owner was closed and serial released at completion.
+
+All device invocations were sequential on this same PaperColor; no other
+device was opened and no multi-tests were run. The profile remains explicitly
+experimental pending new visual/physical-button whole-profile checks in `.23`;
+synthetic button events and software pixel comparisons are not substituted for
+those human checks.
