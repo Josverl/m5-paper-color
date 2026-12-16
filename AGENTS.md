@@ -15,19 +15,27 @@
 
 - Less is more. Balance functionality against RAM, flash, startup time, and
   device limitations; avoid unnecessary allocations, dependencies, and layers.
-- Prefer existing MicroPython drivers and APIs over custom implementations.
-  Keep modules small and compatible with the target runtime, not just CPython.
+- In functions and methods,avoid detailed boundary checks and validation of 
+  input parameters unless necessary for safety or correctness. 
+  Use Static typing or assertions where appropriate.
+- Prefer existing MicroPython standard drivers and APIs over custom implementations.
+  Keep modules small and compatible with the target MicroPythonruntime, not just CPython.
 - Keep ROMFS build and deployment independent of firmware flashing. Do not
   rebuild or reflash firmware when a ROMFS update is sufficient.
 - Prefer straightforward, documented commands and default argument values that
   match the existing project configuration; do not invent new defaults. Avoid
   wrapper chains, speculative fallbacks, and dense shell or Python one-liners.
 
+## Formatting and linting
+- run "ruff format" to automatically format code according to the project's style rules.
+- Use "ruff check" to format and lint code consistently.
+- Use "ty check" to check type consistency and static typing in the code.
+
 ## Verification
 
 - Test before claiming completion. Proof beats assumptions.
 - Run the smallest relevant tests or build checks. For device-dependent changes,
-  verify on the target hardware when available and authorized; host-only checks
+   by the user; host-only checks
   do not prove that flashing, imports, or peripherals work.
 - Test meaningful behavior and failure cases, not implementation details or
   trivial assertions that create maintenance overhead.
@@ -51,7 +59,7 @@
   contributor's changes.
 
 ## Commits and handoff
-
+- All source files should have a SPDX-License-Identifier header.
 - Commit completed, verified work atomically with clear descriptions. Do not let
   unrelated changes pile up uncommitted. Honor explicit instructions not to
   commit, and stage only the files belonging to the change.

@@ -32,7 +32,12 @@ reportMissingModuleSource = "none"
 line-length = 140
 target-version = "py39"
 builtins = ["ptr", "ptr8", "ptr16", "ptr32", "uint", "micropython", "const"]
-extend-exclude = ["typings"]
+extend-exclude = [
+    "typings", 
+    "typings-stdlib", 
+    "upstream",
+    "lib"
+    ]
 
 [tool.ruff.lint]
 extend-select = ["PYI"]
