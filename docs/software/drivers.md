@@ -12,7 +12,7 @@ documentation/source inspection, not tests on this project's board.
 | SHT40 | UiFlow2 `driver/sht4x.py`; GitLab/Codeberg alternatives | Sensirion `embedded-i2c-sht4x` | Reuse low-level Python, validate dependencies and CRC |
 | RX8130CE | Codeberg `rx8130ce-micropython` | M5Unified `RX8130_Class` | Inspect import/API caveats, then test on board |
 | ES8311 playback | Third-party Python candidate; UiFlow2 native services | M5Unified PaperColor speaker callback | Adapt board power/pins/clocking before importing |
-| ES7210 capture | UiFlow2 native microphone services | M5Unified PaperColor mic callback | Use exact-board register setup, verify I2S independently |
+| ES7210 capture | PyDevices exact-chip candidate; native `machine.I2S` RX | M5Unified PaperColor mic callback | [Explicit board capture](../peripherals/audio.md#qualified-explicit-microphone-capture), retaining exact PaperColor routing |
 | SD | `sdcard` package or suitable firmware `machine.SDCard` | Factory demo / M5Unified SPI map | Coordinate shared SPI and PMIC power |
 | RGB | Built-in / `micropython-lib` `neopixel` | Vendor GRB example | Enable supply, use GPIO21 |
 | IR TX | `micropython_ir/ir_tx` | UiFlow2 native `rmt_ir` | Use GPIO48 and validate RMT support |

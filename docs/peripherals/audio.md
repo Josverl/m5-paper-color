@@ -101,5 +101,55 @@ The [hardware report](../firmware/testing.md#es8311-speaker-qualification-2026-1
 records three passing device cases, physical Button B events, hardware
 readbacks, failure/interruption cleanup and actual confirmation of the
 1.5-second low/high tones. Shorter/softer tones were not listening-qualified;
-runtime configuration is not an external clock measurement. ES7210 capture
-and simultaneous playback/capture remain separate work.
+runtime configuration is not an external clock measurement. Simultaneous playback/capture remains separate work.
+
+## Qualified explicit microphone capture
+
+The same module provides `Microphone`, using the licensed exact-board ES7210
+register sequence and native I2S1 RX: GPIO40 BCLK, 41 WS, 39 data, 42 MCLK,
+16 kHz, stereo signed-16, little-endian. No UiFlow service, additional package
+or firmware rebuild is required. Existing Python candidates were checked
+first: [CheckMIM](https://checkmim.com/?q=es7210) returned no package, while
+[PyDevices' M5 profile](https://github.com/PyDevices/pydevices/blob/235dc522f057e253a6dfce0c78b86d678c13ef0e/drivers/codec/es7210.py)
+targets other M5 boards and uses a different MIC2 gain. The small board path
+therefore retains M5Unified's PaperColor routing rather than a generic profile.
+
+Opening the microphone starts ADC/RX DMA; it is **not** just a passive handle.
+Use it only for an explicitly approved bounded capture, without private
+conversation, and always close it. The qualification used RAM-only samples,
+no more than five seconds active, with raw buffers cleared and only numerical
+summaries returned. For example, this explicitly consumes 0.25 seconds of
+startup data, then one second into the same caller-owned buffer:
+
+```python
+import papercolor
+from papercolor_audio import Microphone
+
+pcm = bytearray(64000)
+mic = Microphone(papercolor.i2c())
+try:
+    mic.open()
+    mic.readinto(memoryview(pcm)[:16000])
+    mic.readinto(pcm)
+finally:
+    try:
+        mic.close()
+    finally:
+        pcm[:] = b"\x00" * len(pcm)
+```
+
+Analyze locally before cleanup if needed; do not print, save or transmit raw
+audio without separate approval. `readinto` returns a byte count and accepts
+complete stereo frames. The speaker amplifier stays disabled throughout RX;
+the shared lifecycle rejects conflicting playback before altering its clocks.
+Close/error resets the ADC, deinitializes I2S, and releases only this user's
+rail lease, leaving another cooperating user's supply intact.
+
+On the qualified firmware, interleaved **slot 0** carries the physical MIC1
+signal; slot 1 stayed at the unused noise floor. Do not infer universal
+left/right ordering from other ports or request mono based on that assumption.
+The [capture report](../firmware/testing.md#es7210-microphone-qualification-2026-12-16)
+records 32,000 frames per two seconds, hardware readbacks, actual deliberate
+claps with 18.8× quiet RMS contrast and zero clipping, privacy cleanup, and
+five passing lifecycle/speaker-regression cases. These checks do not qualify
+analog frequency response, AEC or full duplex.

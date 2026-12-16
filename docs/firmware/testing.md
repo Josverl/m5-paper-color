@@ -1500,3 +1500,157 @@ audio power leases or clock owner, and the installed
 `/rom/lib/papercolor_audio.py` SHA-256 exactly matched the tested driver.
 Serial port released; final focused Ruff/format/scoped ty and
 `git diff --check` all passed. The verified source-only ROMFS remains installed.
+
+### ES7210 microphone qualification, 2026-12-16
+
+Task `m5paco-b5l.14` was rechecked ready and atomically claimed after `.13`
+was committed/closed. Existing approval permits at most five-second RAM-only
+captures of deliberate claps/an external tone in a quiet area without private
+conversation. Samples must be discarded; initial amplifier stays disabled.
+No AEC or simultaneous TX/RX is authorized or claimed by this qualification.
+
+Source search first:
+[CheckMIM ES7210 query](https://checkmim.com/?q=es7210) returned no packages.
+A real MIT Python candidate exists in
+[PyDevices](https://github.com/PyDevices/pydevices/blob/235dc522f057e253a6dfce0c78b86d678c13ef0e/drivers/codec/es7210.py):
+its CoreS3/Tab5 `m5` profile enables MIC2 gain `0x1B`, unlike PaperColor's
+`0x00`, and its constructor immediately configures the codec. It is not a
+PaperColor drop-in or a separate ES7210 MIP package. The other indexed
+`es7210_driver` explicitly labels itself cold-generated/unverified.
+Rather than adding unrelated board profiles/automatic initialization, this
+implementation ports only the existing, licensed, pinned M5Unified
+PaperColor sequence (`fb20bf98cf73416bf15e004cd4b2237972900f7d`) and reuses
+native `machine.I2S` RX. This is not a claim that no Python ES7210 driver exists.
+
+Speaker and microphone now share one internal lifecycle for the actual shared
+rail, clock ownership, amplifier mute and error cleanup, while retaining
+separate TX/RX public APIs. The speaker configuration and public API are
+unchanged; its hardware suite must pass again before accepting the extraction.
+The new explicit capture fixture reads 0.25 seconds of startup data plus
+2 seconds of measurement, stops/closes the ADC/I2S before analysis, returns
+only numerical summaries and zeroes both caller-owned arrays in `finally`.
+It checks native configuration/readbacks, elapsed rate, clipping and later
+quiet/stimulus contrast. Neither imports nor the unittest lifecycle suite
+start a normal capture automatically.
+
+Focused `ruff check`, `ruff format` and scoped `ty check` passed for
+`romfs/lib/papercolor_audio.py`, `tests/speaker.py`, `tests/microphone.py`.
+Device qualification remains pending.
+
+Built/deployed only `build/microphone.romfs`, **64,152 bytes**, SHA-256
+`9bb55d73a53d434443b6513b88657b70d68371639b7b518a3561a3be2e70c413`,
+to the already qualified 1 MiB ROMFS0 partition (exit 0).
+Firmware remains the native-only baseline. Pre-deploy identity/display/SD/audio
+idle assertions and post-soft-reset import assertions all passed; importing
+either class left GPIO45/GPIO46 **0 / 0**.
+
+Source SHA-256:
+
+- Shared driver: `660e310e4b13982b9d85ff2eefc17c3957aca2f75d49e2b99c7bb24543a440ee`.
+- Microphone fixture: `078f39277b41129e4d1af098bb20ccd2add8e1ac1d2d0072a978e1f5898ee296`.
+- Speaker fixture: `449247ec956701923ca57b000c793e9bf47af00cb97015deb7ad0096ddbe6b9c`.
+- Board module in this image: `f354bd620d4b9cce7027d27642a6cf23d6661338f3d83b4e7d97fb5a516d0136`;
+  this includes the unrelated, pre-existing local button-name aliases with
+  unchanged GPIO values. That edit is preserved and excluded from this task's
+  commit.
+
+#### Microphone/shared-lifecycle run 1
+
+```sh
+cd lib/micropython/tests
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-tests.py \
+  --trace-output --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --jobs 1 \
+  --result-dir /home/jos/mypython/m5-paper-color/build/test-results/microphone-20261216-lifecycle-run1 \
+  /home/jos/mypython/m5-paper-color/tests/microphone.py \
+  /home/jos/mypython/m5-paper-color/tests/speaker.py
+```
+
+Exit **0**, console and `_results.json` agree: **5 cases passed** across two
+files, no failures/ignored tests. RX codec-start failure, interruption after
+real native RX allocation, opposing TX clock rejection and retaining a second
+power lease all passed. These brief RX initializations export no audio samples.
+Speaker regression passed all three original cases: **1,516 / 1,512 ms** PCM
+transfer/drain, physical B **PRESS / RELEASE**, cleanup and codec readbacks.
+The user again confirmed **"Low tone, pause, higher tone"** and pressed B.
+This verifies the shared-lifecycle extraction did not break qualified playback.
+Normal microphone quiet/stimulus analysis remains pending.
+
+#### Quiet capture run 1
+
+Ran the fixture's explicit `capture()` using the installed
+`mpremote connect /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 mount
+upstream/micropython/micropython-lib/python-stdlib/unittest run /dev/stdin`.
+Host stdin contained the credential-free fixture with
+`__name__='microphone_fixture'` and an appended `capture()` call, so its
+unittest entry point was not rerun. Mounting only the existing test dependency
+avoided installing anything on the device. This is the README-supported
+direct parameterized fixture route, not a replacement runner.
+
+Exit **0**; logs and numerical-only `capture.json`:
+`build/test-results/microphone-20261216-quiet-run1/`.
+No `_results.json` is expected for a direct-mpremote assertion invocation.
+Runtime repr verified I2S1 RX, BCLK40, WS41, DIN39, MCLK42, 16-bit stereo,
+16,000 Hz, 4,096-byte DMA buffer. Hardware register readbacks matched the
+PaperColor configuration. **32,000 stereo frames in 2,000 ms**, total
+open/capture/close **2,325 ms** including 0.25-second startup discard.
+
+| Interleaved application slot | Min / max | Mean | Centered RMS | Clipped |
+| --- | --- | --- | --- | --- |
+| 0 | -184 / 224 | 3.477 | 41.855 | 0 |
+| 1 | -2 / 1 | -0.351 | 0.496 | 0 |
+
+ADC/I2S were closed before numerical analysis; amp stayed off, original rail
+level was restored, and both raw arrays were zeroed before return.
+Only the table's aggregate numerical data left the device. Known stimulus
+contrast/channel identification is still pending.
+
+#### Deliberate-clap capture run 1
+
+After the user signalled readiness for gentle repeated claps at arm's length,
+ran the same direct fixture command into
+`build/test-results/microphone-20261216-stimulus-run1/`, appending
+`capture(reference=...)` with only the saved quiet numerical summary as
+runtime input. No raw baseline/audio was supplied or retained.
+
+Exit **0**, **32,000 frames / 2,000 ms**, total active **2,324 ms**.
+The numerical contrast assertions passed; responsive application slot **0**:
+
+| Interleaved application slot | Min / max | Mean | Centered RMS | Clipped |
+| --- | --- | --- | --- | --- |
+| 0 | -11,367 / 16,016 | 3.551 | 787.207 | 0 |
+| 1 | -2 / 1 | -0.350 | 0.496 | 0 |
+
+Slot 0 RMS increased about **18.8×**, exceeding the required **3×** quiet
+contrast; it is nonconstant and not clipped. Slot 1 stayed at its unused
+noise floor. With the exact-board MIC1-on / MIC2-gain-zero / MIC3/4-off
+configuration, this identifies physical microphone input in application
+interleaved slot 0 on this exact firmware, without assuming a cross-port
+left/right naming convention.
+ADC/I2S closed before analysis, amp remained off, original rail restored,
+and raw arrays were zeroed before return. Only numerical summaries left the
+board. User confirmation of actually supplying the deliberate stimulus and
+the final independent idle/source probe remain before task closure.
+
+The user explicitly confirmed supplying the deliberate claps. Final independent
+resume-only probe passed: correct unique ID, GPIO45/GPIO46 **0 / 0**, no audio
+rail/clock leases, BLE/Wi-Fi inactive, display/SD closed, and installed shared
+driver SHA-256 exactly matching the verified source. Serial port released.
+Independent host checks of both numerical JSON summaries passed the actual
+frame/rate/duration/output-shape/zero-clipping thresholds; slot 0 contrast was
+**18.81×**. Final focused Ruff/format/scoped ty and `git diff --check` passed.
+
+| Microphone acceptance | Result |
+| --- | --- |
+| Known approved acoustic stimulus | Passed; actual user-confirmed deliberate claps |
+| Bounded privacy-preserving capture | Passed; 2.325 / 2.324 seconds active, RAM only, raw arrays zeroed |
+| Configured sample format/rate | Passed; native RX repr, codec readbacks, 32,000 stereo frames / 2 seconds |
+| Physical input / application-slot mapping | Passed on this firmware; MIC1 in slot 0, slot 1 unused noise floor |
+| Nonconstant / clipping-aware contrast | Passed; 18.81× centered RMS, zero clipped samples |
+| Shared ownership / failure cleanup | Passed; two actual-device RX lifecycle cases |
+| Existing speaker behavior | Passed; three regression cases plus actual listening/B events |
+| AEC / full duplex / analog bandwidth | Not qualified or claimed |
+
+The verified 64,152-byte source-only ROMFS remains installed; no firmware
+rebuild/flash, writable-filesystem audio, audio export, code push or remote
+Beads sync occurred.

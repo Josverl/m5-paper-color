@@ -71,7 +71,7 @@ class SpeakerTests(unittest.TestCase):
         speaker = Speaker(self.bus)
         try:
             speaker.open()
-            print("native clock/sample configuration:", speaker._output)
+            print("native clock/sample configuration:", speaker._stream)
             for register, expected in ((0x01, 0xB5), (0x02, 0x18), (0x09, 0x0C), (0x32, 0x9F)):
                 actual = self.bus.readfrom_mem(papercolor.ES8311_ADDR, register, 1)[0]
                 print("ES8311 register", hex(register), hex(actual))
