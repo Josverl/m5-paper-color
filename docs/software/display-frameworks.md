@@ -1,8 +1,9 @@
 # Optional display frameworks
 
-Research: **2026-12-16**. This is a source-based design, not a working display
-driver or a claim of framework compatibility. Beads holds implementation tasks
-and their acceptance evidence.
+Research: **2026-12-16**, updated after native backend and packed bridge
+qualification. Optional framework sections remain a source-based design, not
+a claim of framework compatibility. Beads holds implementation tasks and
+their acceptance evidence.
 
 ## Recommendation
 
@@ -59,21 +60,23 @@ Preserve upstream source licenses and attribution for every bundled component.
 
 The current [firmware](../firmware/build.md) is upstream MicroPython
 `52a96d352d6e8ff8a50bca72203e54b404bf6bbe`, ESP-IDF 5.5.6, 8 MiB PSRAM,
-16 MiB flash and a 3 MiB application partition. It has **no
-production display API yet**; the
-[native hardware proof](../firmware/build.md#hardware-qualification-2026-12-16)
-has verified six colors and three refresh/reset cycles, but blocks the VM
-during conversion/upload. Python board buses are lazily owned by
+16 MiB flash and a 3 MiB application partition. The
+[qualified native API](../peripherals/display.md#native-api) separates upload,
+refresh start, cooperative BUSY completion and safe sleep/close. It retains
+the M5GFX BGR888 framebuffer, validates packed input and supports all four
+rotations. Conversion/upload and refresh start remain synchronous. Python
+board buses are lazily owned by
 [`papercolor.Board`](../../romfs/lib/papercolor.py).
 
-The first spike must settle:
+The native spike/backend established these requirements:
 
 - Whether M5GFX can be bound without M5Unified/UiFlow2, retaining the exact panel
   setup and licenses. Prefer reuse; extract a smaller C/C++ backend only for
   demonstrated integration or memory problems, not speculative savings.
 - A buffer-protocol upload interface and separate upload, refresh-start,
-  busy/status, bounded completion, sleep and close operations. Names are not
-  prescribed yet. Validate dimensions, stride, format, length and ownership.
+  busy/status, bounded completion, sleep and close operations. These are
+  documented in the native API. Validate dimensions, stride, format, length
+  and ownership.
 - One owner for the shared ESP-IDF SPI host. A Python lock around two independently
   initialized native/`machine.SPI` owners is not enough. Agree the native bus
   contract before implementing display/SD arbitration; retain injected-resource
@@ -130,6 +133,18 @@ lifetime and stable in-flight content. Prefer packed storage if the native gate
 proves its mapping; accept RGB565 only with an explicit memory trade-off. This
 same surface should be reusable by nano-gui, rather than allocating another
 independent display driver or framebuffer for it.
+
+Implemented by [`Canvas`](../../romfs/lib/papercolor_framebuf.py):
+`GS4_HMSB` native primitives, a 120,000-byte staging buffer, immutable commits,
+one latest pending image, exact unchanged detection and caller-owned bounded
+`wait()`. No GUI dependency or hidden worker is imported. The
+[drawing API](../peripherals/display.md#packed-drawing-api) documents ownership,
+queue draining and cancellation. The SHT40/RX8130 dashboard passed real
+clipped/odd drawing, palette blit, coalescing and 60.06 unchanged seconds with
+no additional refresh; the user confirmed its text, orientation and six colors.
+The [report](../firmware/testing.md#packed-framebuffer-bridge-qualification-2026-12-16)
+records memory samples and the measured 870 ms end-to-end maximum heartbeat gap,
+without introducing a new latency gate.
 
 ## Optional nano-gui adapter: first framework
 
@@ -260,7 +275,7 @@ for baseline bring-up. Exercise
 allocation failure, BUSY timeout, cancellation, SD coexistence, button handling,
 safe sleep and absence of optional dependencies.
 
-No build, firmware installation, device access or hardware validation was
-performed for this research. Native backend installation requires a future
-explicit firmware build/flash. Afterwards nano-gui/application updates can use
-ROMFS alone; adding native LVGL still requires its opt-in firmware image.
+The original research performed no device writes. Subsequent `.11` native
+backend and `.24` packed-bridge qualification used approved PaperColor hardware;
+see the linked build/testing reports. Application/bridge updates use ROMFS
+alone; adding native LVGL still requires its opt-in firmware image.

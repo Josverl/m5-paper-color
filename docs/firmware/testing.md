@@ -523,3 +523,108 @@ Final focused Ruff formatting/lint and ty checks passed. The project-wide ty
 run from the preceding worktree audit still has four pre-existing diagnostics
 in unchanged `papercolor_rgb.py`; this task does not claim a clean full-project
 typing baseline.
+
+### Packed framebuffer bridge qualification, 2026-12-16
+
+Task `m5paco-b5l.24`; same PaperColor physical path/serial and native firmware
+as the backend qualification above. This is a ROMFS-only addition; no firmware
+rebuild/flash or partition change is required. The earlier 100 ms heartbeat
+target remains deferred to `.27`, following the user's existing decision.
+
+| Check | Result |
+| --- | --- |
+| Native GS4 nibble mapping | Source inspection and device probe agree: pixels 3/5/6 produce bytes `35 60` |
+| Host display/framebuffer lifecycle | 13 tests passed (8 existing display, 5 new commit/coalescing/cancellation/error cases) |
+| Focused Ruff formatting/lint | Passed |
+| Focused ty | Passed with `--extra-search-path romfs/lib` |
+| On-device dashboard/coalescing/60-second unchanged gate | Passed: one unittest case, no failures or skips |
+| Visual dashboard | User confirmed text, layout/orientation and all six colors |
+
+Two preliminary `mpremote ... exec` packing probes failed before execution:
+
+```text
+mpremote: failed to access /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0
+(it may be in use by another program)
+```
+
+`fuser -v /dev/ttyACM0` identified Edge PID 156872 as the owner. The first
+user-reported disconnect did not release its handle; after the user closed
+the tab/browser, the probe succeeded. No process was terminated, device
+flashed, or peripheral changed by either failed connection. The returning
+native module reported an existing display owner from browser use. Native
+`close()` safely released it before deployment; `is_open()` then returned false.
+
+Initial `ty check romfs/lib/papercolor_framebuf.py romfs/dashboard.py`
+reported four `import-not-found` diagnostics: `papercolor`,
+`papercolor_framebuf`, `rx8130`, `sht4x`. Adding the actual ROMFS library
+search path resolved all four; no dependency or project-wide configuration
+change was needed:
+
+```sh
+ty check --extra-search-path romfs/lib romfs/lib/papercolor_framebuf.py romfs/dashboard.py
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests/host -p 'test_papercolor_display.py' -v
+```
+
+#### ROMFS deployment and device run 1
+
+Deployed `build/framebuffer-bridge.romfs`, **55,342 bytes**, to the already
+qualified 1,048,576-byte ROMFS0 partition using:
+
+```sh
+mpremote romfs --no-mpy --output build/framebuffer-bridge.romfs build romfs
+mpremote connect /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume romfs --partition 0 deploy build/framebuffer-bridge.romfs
+mpremote connect /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 reset
+```
+
+The image listing contained only the intended README and Python sources, no
+host caches. The native firmware/application hashes remain those recorded
+above; no firmware rebuild, flash or partition change was performed.
+
+```sh
+cd lib/micropython/tests
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-tests.py \
+  --trace-output \
+  --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --jobs 1 \
+  --result-dir /home/jos/mypython/m5-paper-color/build/test-results/framebuffer-20261216-run1 \
+  /home/jos/mypython/m5-paper-color/tests/framebuffer_bridge.py
+```
+
+Exit 0; one script/one unittest case passed, zero failures, skips or ignored
+tests. Console log and `_results.json` are in that isolated result directory.
+The test read the real SHT40 and valid RX8130 without changing RTC time.
+Native framebuffer clipping, odd rectangles, clipped mono/palette blit and
+`0x35` red/blue nibble packing passed. Upload hashes were exactly FIRST then
+LATEST: SUPERSEDED was never uploaded. **60,060 ms** of repeated unchanged
+commits left the count at two. Invalid palette index 4 raised without another
+refresh. A third physical refresh exercised cancellation and BUSY-safe close:
+the rail remained on, close raised EBUSY, and a resumed wait completed safely.
+No `lvgl`, `gui` or `u8g2` module was loaded.
+
+End-to-end 5 ms heartbeat maximum gap: **870 ms**, including synchronous
+initialization, composition, commit/refresh start and test instrumentation.
+This is not a phase-isolated latency measurement or a sub-100-ms claim;
+the existing user decision leaves application-driven profiling to `.27`.
+
+| Memory sample | GC allocated/free bytes | PSRAM free bytes | Main internal DMA heap free bytes |
+| --- | --- | --- | --- |
+| Before | 36,832 / 8,284,192 | 8,320,372 | 202,908 |
+| First active commit | 282,832 / 7,293,104 | 7,281,344 | 197,884 |
+| Active and latest pending | 523,344 / 7,026,352 | 6,896,316 | 197,884 |
+| Completed | 523,824 / 6,842,384 | 7,088,832 | 197,884 |
+| Closed, after collection | 283,696 / 7,082,512 | 7,809,732 | 200,460 |
+
+PSRAM allocator low-water: 6,896,316 bytes, largest sampled free block at peak
+6,815,744 bytes; main DMA low-water: 197,736 bytes. These include the test
+runner, hashes, obsolete snapshots awaiting GC and JSON/heartbeat instrumentation;
+GC columns are samples, not an instrumented absolute high-water. Closed GC
+still includes the live test's Canvas/staging/last-submitted snapshot; it is
+not evidence of a backend leak. Native retained image/table remain
+720,000/2,400 bytes plus the existing static 200-byte transfer row.
+
+The user confirmed the final landscape dashboard text, layout and six colors.
+A final device probe verified imports from `/rom/lib/papercolor_framebuf.py`
+and `/rom/dashboard.py`, and `ed2208_native.is_open()` was false. Serial was
+released. Only this PaperColor was accessed; no multi-tests were run.
+Focused Ruff formatting/lint, scoped ty and all 13 host display/canvas tests
+passed again.

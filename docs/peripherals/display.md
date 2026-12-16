@@ -52,8 +52,9 @@ The original [native hardware proof](../firmware/build.md#hardware-qualification
 verified all six colors and three full refresh/reset cycles with a fixed pattern.
 The [general native backend](../firmware/build.md#native-ed2208-backend) now
 supports application-supplied frames, all four rotations and cooperative long
-BUSY waits. Framework/drawing adapters remain separate work; responsiveness
-optimisation is deferred to `m5paco-b5l.27`.
+BUSY waits. The packed drawing bridge below is also hardware-qualified;
+optional framework adapters remain separate work. Responsiveness optimisation
+is deferred to `m5paco-b5l.27`.
 
 Memory calculations, not measured allocations:
 
@@ -112,6 +113,66 @@ enabled after a shutdown/transport failure. Allocation failure before panel
 initialization restores the previous rail state. Other initialization errors
 leave the rail enabled deliberately; investigate them rather than forcing
 power off. Direct PMIC manipulation can bypass these lifecycle safeguards.
+
+## Packed drawing API
+
+[`Canvas`](../../romfs/lib/papercolor_framebuf.py) is a real native
+`framebuf.FrameBuffer` subclass, not a second panel driver:
+
+```python
+import asyncio
+from papercolor_framebuf import BLUE, WHITE, Canvas
+
+
+async def main():
+    canvas = Canvas(rotation=1)
+    canvas.fill(WHITE)
+    canvas.text("PAPERCOLOR", 16, 16, BLUE)
+    canvas.rect(16, 40, 101, 25, BLUE, True)
+    canvas.show()
+    await canvas.wait()
+    canvas.close()
+
+
+asyncio.run(main())
+```
+
+Use the six named palette constants `BLACK`, `WHITE`, `YELLOW`, `RED`, `BLUE`
+and `GREEN`, not arbitrary grayscale values. Native `fill`, `pixel`, `line`,
+`rect`, `text` and palette-based `blit` operate on a mutable, 120,000-byte
+`buffer` in `framebuf.GS4_HMSB` format. `width`, `height`, `stride`, `format`
+and `rotation` describe its fixed layout; do not reassign them. Rotation 0/2
+is 400 x 600; rotation 1/3 is 600 x 400. The first pixel is the high nibble.
+
+`show()` (also `commit()`) snapshots changed content. It returns `True` when
+a physical refresh starts, or `False` when unchanged or queued behind BUSY.
+Drawing cannot mutate the committed image. Only the latest pending snapshot
+is kept; committing the active image again cancels an obsolete pending one.
+Exact byte comparison suppresses unchanged refreshes, including changes made
+through native drawing methods that bypass Python overrides.
+
+There is **no background worker**. `busy()` reports physical BUSY only;
+`await wait(timeout_ms=45000)` drains active and pending images under one
+overall deadline. Applications must call it to display queued content.
+Timeouts and cancellation propagate, preserve unfinished work and never cut
+the rail. Resume `wait()` to finish. `close()` refuses physical BUSY and
+deliberately discards any unstarted pending image after safe backend shutdown.
+Do not call close blindly from cancellation cleanup while the panel is active.
+
+The surface owns its `Display`, including when injected as `display=...`.
+Do not share that backend with another frontend. Packed live storage is
+120,000 bytes for staging plus one submitted and at most one pending snapshot
+(360,000 bytes total); replacement can temporarily allocate another snapshot.
+The native backend still retains its separate 720,000-byte BGR888 image.
+
+[`dashboard.py`](../../romfs/dashboard.py) demonstrates a GUI-free landscape
+SHT40/RX8130 status page, a humidity bar and six color swatches. Its explicit
+`async main()` samples once per minute; importing it does not start anything.
+It reads rather than initializes the RTC, so configure valid time separately.
+Deploy it and the library through ROMFS, independently of firmware flashing.
+See the [hardware results](../firmware/testing.md#packed-framebuffer-bridge-qualification-2026-12-16)
+for real clipping/blitting, coalescing, unchanged-content, cancellation,
+memory and visual checks.
 
 ## Device acceptance points
 

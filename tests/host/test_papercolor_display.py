@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 MODULE_PATH = Path(__file__).parents[2] / "romfs" / "lib" / "papercolor_display.py"
+CANVAS_PATH = MODULE_PATH.with_name("papercolor_framebuf.py")
 
 
 class FakePower:
@@ -31,6 +32,8 @@ class FakeNative(types.ModuleType):
         self.error = None
         self.init_error = None
         self.closes = 0
+        self.frames = []
+        self.uploaded = None
 
     def is_open(self):
         return self.open
@@ -43,6 +46,15 @@ class FakeNative(types.ModuleType):
     def busy(self):
         return self.active
 
+    def upload(self, buffer, rotation):
+        if self.error is not None:
+            raise self.error
+        self.uploaded = buffer, rotation
+
+    def refresh_start(self):
+        self.frames.append(self.uploaded)
+        self.active = True
+
     def close(self):
         if self.active:
             raise OSError(16, "BUSY")
@@ -52,7 +64,7 @@ class FakeNative(types.ModuleType):
         self.closes += 1
 
 
-class DisplayTests(unittest.TestCase):
+class DisplayTestCase(unittest.TestCase):
     def setUp(self):
         self.native = FakeNative()
         with patch.dict(sys.modules, {"ed2208_native": self.native}):
@@ -64,6 +76,8 @@ class DisplayTests(unittest.TestCase):
         self.now = 0
         self.module.time = types.SimpleNamespace(ticks_ms=lambda: self.now, ticks_diff=lambda a, b: a - b)
 
+
+class DisplayTests(DisplayTestCase):
     def test_exclusive_owner_and_idempotent_close_restore_rail(self):
         with self.assertRaises(OSError):
             self.module.Display(self.power)
@@ -144,6 +158,104 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(self.now, 20)
         display.close()
         self.assertTrue(self.power.enabled)
+
+
+class FakeFrameBuffer:
+    def __init__(self, buffer, width, height, format, stride):
+        self.buffer = buffer
+
+    def fill(self, color):
+        self.buffer[:] = bytes((color * 17,)) * len(self.buffer)
+
+
+class CanvasTests(DisplayTestCase):
+    def setUp(self):
+        super().setUp()
+        framebuf = types.SimpleNamespace(FrameBuffer=FakeFrameBuffer, GS4_HMSB=2)
+        micropython = types.SimpleNamespace(const=lambda value: value)
+        with patch.dict(
+            sys.modules,
+            {"framebuf": framebuf, "micropython": micropython, "papercolor_display": self.module},
+        ):
+            spec = importlib.util.spec_from_file_location("canvas_test", CANVAS_PATH)
+            self.canvas_module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self.canvas_module)
+        self.canvas_module.time = self.module.time
+        self.canvas = self.canvas_module.Canvas(display=self.display)
+
+    def test_commits_freeze_active_and_coalesce_only_latest_pending(self):
+        self.canvas.show()
+        self.canvas.buffer[0] = 0x22
+        self.canvas.show()
+        self.canvas.buffer[0] = 0x33
+        self.canvas.show()
+        self.assertEqual(len(self.native.frames), 1)
+        self.assertEqual(self.native.frames[0][0][0], 0x11)
+
+        async def sleep_ms(delay):
+            self.now += delay
+            self.native.active = False
+
+        with patch.object(asyncio, "sleep_ms", sleep_ms, create=True):
+            asyncio.run(self.canvas.wait())
+        self.assertEqual([frame[0][0] for frame in self.native.frames], [0x11, 0x33])
+        self.assertFalse(self.canvas.show())
+        self.assertEqual(len(self.native.frames), 2)
+
+    def test_reverting_to_active_image_cancels_pending_commit(self):
+        self.canvas.show()
+        self.canvas.buffer[0] = 0x33
+        self.canvas.show()
+        self.canvas.buffer[0] = 0x11
+        self.canvas.show()
+        self.native.active = False
+        asyncio.run(self.canvas.wait())
+        self.assertEqual(len(self.native.frames), 1)
+
+    def test_cancelled_wait_retains_work_and_does_not_cut_active_power(self):
+        self.canvas.show()
+        self.canvas.buffer[0] = 0x33
+        self.canvas.show()
+
+        async def sleep_ms(delay):
+            self.now += delay
+            await asyncio.sleep(0)
+
+        async def cancel_wait():
+            task = asyncio.create_task(self.canvas.wait())
+            await asyncio.sleep(0)
+            task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await task
+
+        with patch.object(asyncio, "sleep_ms", sleep_ms, create=True):
+            asyncio.run(cancel_wait())
+        with self.assertRaises(OSError):
+            self.canvas.close()
+        self.assertTrue(self.power.enabled)
+        self.native.active = False
+        self.canvas.close()
+        self.assertFalse(self.power.enabled)
+        self.assertEqual(len(self.native.frames), 1)
+
+    def test_pending_deadline_prevents_another_physical_refresh(self):
+        self.canvas.show()
+        self.canvas.buffer[0] = 0x33
+        self.canvas.show()
+        self.native.active = False
+        with self.assertRaises(OSError) as caught:
+            asyncio.run(self.canvas.wait(0))
+        self.assertEqual(caught.exception.args[0], 116)
+        self.assertEqual(len(self.native.frames), 1)
+        self.assertTrue(self.power.enabled)
+
+    def test_failed_upload_does_not_claim_a_successful_commit(self):
+        self.native.error = ValueError("invalid palette")
+        with self.assertRaisesRegex(ValueError, "invalid palette"):
+            self.canvas.show()
+        self.assertEqual(self.native.frames, [])
+        self.native.error = None
+        self.assertTrue(self.canvas.show())
 
 
 if __name__ == "__main__":
