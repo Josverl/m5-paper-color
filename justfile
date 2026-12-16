@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
 root := justfile_directory()
@@ -13,9 +15,9 @@ default:
 build jobs="4":
     make firmware JOBS={{ quote(jobs) }}
 
-# Verify and write firmware with the board in bootloader mode.
+# Verify and write firmware; use the board's stable /dev/serial/by-path port.
 flash port: _firmware-checksum
-    esptool --chip esp32s3 --port {{ quote(port) }} write-flash --flash-mode keep --flash-size keep --flash-freq keep 0x0 {{ quote(firmware_dir / "firmware.bin") }}
+    esptool --chip esp32s3 --port {{ quote(port) }} --after watchdog-reset write-flash --flash-mode keep --flash-size keep --flash-freq keep 0x0 {{ quote(firmware_dir / "firmware.bin") }}
 
 # Build and replace ROMFS on the selected board with the staged files.
 romfs port="auto":

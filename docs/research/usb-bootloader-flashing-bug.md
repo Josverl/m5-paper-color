@@ -1,7 +1,11 @@
 # Draft: ESP32-S3 native USB bootloader transition requires host re-enumeration
 
 Status: **draft, not submitted upstream**. Investigation: **2026-12-16**.
-Tracking: Beads `m5paco-691` (P0, still in progress).
+Tracking: Beads `m5paco-691` (P0).
+
+**Follow-up:** a PaperColor firmware fix now passes repeated esptool-only
+write/boot cycles; see [candidate verification](#candidate-verification).
+The initial observations below describe the firmware before this fix.
 
 ## Summary and impact
 
@@ -13,9 +17,9 @@ A targeted Linux USB reset, without physically unplugging either board, made
 both devices enumerate as the ROM USB-Serial/JTAG interface. Esptool could then
 connect and return each board to MicroPython using its watchdog-reset option.
 
-This removes the need to unplug for the tested recovery, but **does not yet
-provide an esptool-only, unattended flashing procedure**: the recovery used
-the separate Linux `usbreset` utility and elevated permissions.
+This removed the need to unplug for the initial recovery, but did not by itself
+provide an esptool-only, unattended flashing procedure: that recovery used the
+separate Linux `usbreset` utility and elevated permissions.
 
 ## Environment
 
@@ -78,7 +82,8 @@ Repeat with the generic board's explicitly identified port.
    identities reappeared. PaperColor also answered a serial REPL query with
    its expected board identity; the generic REPL was not separately verified.
 
-No firmware writes or whole-chip erases were performed during this investigation.
+No firmware writes or whole-chip erases were performed during the initial
+investigation described above; the later candidate tests below did write firmware.
 Earlier work recorded in `m5paco-691` and the [build guide](../firmware/build.md)
 did successfully flash PaperColor after manual recovery, verify the written
 hash, and import `papercolor` from ROMFS. That earlier result is not a
@@ -162,8 +167,64 @@ S3 also means it is not established as PaperColor-specific.
    with no cable/button intervention. Use board-appropriate images.
 5. Verify PaperColor ROMFS/imports remain usable and leave both devices running.
 
-The unattended flashing requirement remains **unresolved** until these tests
-pass using esptool as the only flashing/transition tool.
+These criteria cover both comparison boards. The PaperColor portion now passes
+the candidate tests below; equivalent generic-board firmware qualification
+remains outstanding.
+
+## Candidate verification
+
+Later on 2026-12-16, a controlled REPL experiment on **both** boards configured
+`machine.USBDevice()` with `BUILTIN_DEFAULT`, activated it, deactivated it,
+waited 200 ms, and called `machine.bootloader()`. Both immediately detached and
+enumerated as ROM `303a:1001` without a host USB reset or cable operation.
+This was a diagnostic experiment, not the delivered flashing procedure.
+
+The PaperColor fix adds a board-specific `MICROPY_BOARD_ENTER_BOOTLOADER` hook:
+`tud_disconnect()`, a 200 ms delay, then the existing
+`machine_bootloader_rtc()`. This preserves TinyUSB CDC and the normal RTC/PHY
+bootloader implementation. It does not replace the second-stage bootloader.
+The successful controlled comparison identifies the missing detectable detach
+as the practical cause of the tested handover failure; the exact lower-level
+USB electrical/control timing has not been captured.
+
+Verification:
+
+- Fresh USB-free build using the project's pinned ESP-IDF **5.5.6** container.
+  The linker map includes `papercolor_enter_bootloader`.
+- Candidate merged image: **1,878,208 bytes**,
+  SHA-256 `0db1ddc21c2d04934a74896229d88c521138cbdcf7592b1f578337f54f5a78fc`.
+- Candidate and existing PaperColor partition-table binaries compare equal.
+- Initial candidate installation used the diagnostic explicit-detach experiment,
+  then esptool writing with hash verification and watchdog reset.
+- One subsequent complete esptool **5.7.0** repeat write passed from the candidate.
+- Three consecutive full esptool **5.4.0** repeat writes passed, each with
+  `Hash of data verified`. Before each write the runtime REPL confirmed the
+  expected device ID, PaperColor board identity, and `papercolor` loaded from
+  `/rom/lib/papercolor.py`.
+- Repeat writes used the stable physical `/dev/serial/by-path` port, default
+  esptool reset timing, and `--after watchdog-reset`. No mpflash, REPL bootloader
+  command, host USB reset, button, or cable operation was used during these
+  repeat-write cycles.
+- The updated `just flash` recipe then passed another full **5.7.0** write
+  using the qualified isolated build. Final serial checks confirmed responsive
+  MicroPython on both boards, the corrected PaperColor's ROMFS import, and the
+  generic board's original firmware version.
+- The generic board's original firmware was not replaced. Its explicit-detach
+  experiment and watchdog return passed, but three write/boot cycles of a
+  corrected generic image have **not** been tested.
+
+The candidate was built against the worktree's in-progress native display
+sources. Only the USB bootloader hook and related flashing documentation/recipe
+belong to this fix; display/peripheral functionality was not qualified here.
+
+The standard `make firmware JOBS=4` command first failed because the existing
+`uv.lock` did not match the manifest. Running the existing build script with
+the installed interpreter then hit duplicate generated QSTR enumerators in
+the pre-existing build directory. Neither unrelated issue was changed;
+a fresh `build/M5STACK_PAPERCOLOR-usb-reset` output directory built successfully.
+
+For the supported repeat-flash command and one-time migration caveat, see the
+[build guide](../firmware/build.md#repeat-flashing-without-unplugging).
 
 ## References
 

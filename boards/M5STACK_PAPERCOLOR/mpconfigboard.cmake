@@ -1,4 +1,8 @@
+# SPDX-License-Identifier: MIT
+
 include(boards/mpconfigboard_esp32s3_common.cmake)
+
+list(APPEND MICROPY_SOURCE_BOARD ${MICROPY_BOARD_DIR}/bootloader.c)
 
 list(APPEND SDKCONFIG_DEFAULTS
     boards/sdkconfig.240mhz

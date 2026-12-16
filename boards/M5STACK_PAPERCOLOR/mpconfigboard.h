@@ -1,3 +1,6 @@
+#pragma once
+// SPDX-License-Identifier: MIT
+
 #define MICROPY_HW_BOARD_NAME               "M5Stack PaperColor"
 #define MICROPY_HW_MCU_NAME                 "ESP32-S3R8"
 
@@ -5,6 +8,10 @@
 #define MICROPY_HW_ENABLE_USBDEV            (1)
 #define MICROPY_HW_USB_CDC                  (1)
 #define MICROPY_HW_USB_PRODUCT_FS_STRING    "PaperColor (MicroPython)"
+
+#define MICROPY_ESP32_USE_BOOTLOADER_RTC    (1)
+#define MICROPY_BOARD_ENTER_BOOTLOADER(nargs, args) papercolor_enter_bootloader()
+void papercolor_enter_bootloader(void);
 
 #define MICROPY_VFS_ROM                     (1)
 

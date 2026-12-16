@@ -430,16 +430,57 @@ version. An upstream fix remains outstanding in Beads `m5paco-avh`.
 
 Only the merged `firmware.bin` belongs at `0x0`. The `keep` flash options
 preserve the image headers. The flash recipe does not erase the filesystem.
-On the tested board, flashing from running MicroPython failed during USB reset.
-Enter the bootloader with `mpremote connect PORT bootloader`, then reconnect the
-USB cable if necessary. Identify the bootloader port before running `just flash
-PORT`.
+
+### Repeat flashing without unplugging
+
+The PaperColor board bootloader hook explicitly disconnects TinyUSB and waits
+200 ms before the existing ESP32-S3 RTC bootloader entry switches the PHY to
+USB-Serial/JTAG. Without that detach, Linux retained the runtime descriptors
+and esptool failed with `OSError(71)` during reset.
+
+After installing firmware containing this hook, use the board's stable physical
+USB path rather than a `/dev/ttyACM*` number or runtime-only `/dev/serial/by-id`
+name. For the tested host/connection:
+
+```sh
+just flash /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0
+```
+
+Identify your own physical path first; the example is not portable between
+hosts or USB sockets. The same path follows this board through runtime/ROM
+re-enumeration even when the tty number changes. The recipe uses esptool alone
+for entry, writing/hash verification, and watchdog reset back to MicroPython.
+No custom esptool reset sequence or timing configuration is required.
+
+An isolated candidate build passed three consecutive full write/boot cycles
+with esptool **5.4.0**, plus one full repeat write with **5.7.0**. Runtime
+identity and `papercolor` import from `/rom/lib/papercolor.py` were checked
+between the three pinned-version writes. The partition table was unchanged.
+These results qualify PaperColor, not replacement firmware for the generic
+S3 used as a comparison.
+
+The updated `just flash` recipe also passed with **5.7.0**, followed by a live
+REPL/ROMFS check. To use the already-qualified isolated build in this checkout:
+
+```sh
+just --set firmware_dir "$PWD/build/M5STACK_PAPERCOLOR-usb-reset" \
+    flash /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0
+```
+
+The default build directory still contains its previous image: do not use it
+for this migration until a successful rebuild replaces it.
+
+Old firmware without the hook needs a one-time bootloader recovery before the
+first corrected image can be installed. See the
+[USB transition report](../research/usb-bootloader-flashing-bug.md) for verified
+diagnostic recovery options and evidence; the Linux `usbreset` workaround is
+not part of the corrected esptool-only repeat-flash procedure.
 
 If the chip remains in ROM download mode after writing (`waiting for download`,
 USB `303a:1001`), a supported watchdog reset successfully started this board:
 
 ```sh
-uv run --locked esptool --chip esp32s3 --port /dev/ttyACM0 \
+esptool --chip esp32s3 --port /dev/ttyACM0 \
     --before no-reset --after watchdog-reset --no-stub chip-id
 ```
 
