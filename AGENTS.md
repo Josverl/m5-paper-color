@@ -60,6 +60,7 @@
 
 ## Commits and handoff
 - All source files should have a SPDX-License-Identifier header.
+- New source files created in this project should also include a // SPDX-FileCopyrightText: Copyright (c) 2026 Jos Verlinde
 - Commit completed, verified work atomically with clear descriptions. Do not let
   unrelated changes pile up uncommitted. Honor explicit instructions not to
   commit, and stage only the files belonging to the change.
