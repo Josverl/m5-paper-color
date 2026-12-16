@@ -252,82 +252,64 @@ git submodule update --init --depth 1 lib/lv_binding_micropython
 git -C lib/lv_binding_micropython submodule update --init --depth 1 lvgl pycparser
 ```
 
-From the repository root, build into a **different output directory**:
+From the repository root, build the normal and optional profiles:
 
 ```sh
-mkdir -p build/idf-root-components
-docker run --rm --user "$(id -u):$(id -g)" \
-  --mount "type=bind,src=$PWD,dst=/project" \
-  --mount "type=bind,src=$PWD/build/idf-root-components,dst=/opt/esp/root_managed_components" \
-  --workdir /project --env HOME=/tmp \
-  --env CCACHE_DIR=/project/build/ccache --env IDF_PY_BUILD_JOBS=4 \
-  espressif/idf:v5.5.6@sha256:bf72fe7a15c22849a9a94147301165a545fb8905d97c176cf748e3e4614cac84 \
-  make -C lib/micropython/ports/esp32 \
-  BOARD_DIR=/project/boards/M5STACK_PAPERCOLOR \
-  BUILD=/project/build/M5STACK_PAPERCOLOR-lvgl-proof \
-  USER_C_MODULES=/project/boards/M5STACK_PAPERCOLOR/lvgl/micropython.cmake -j4
+make firmware
+make firmware-lvgl
 ```
 
-No USB access or firmware installation is part of this command. Keep logs and
-check the nonempty merged BIN and its checksum after a successful exit.
+The wrapper keeps the profiles in
+`build/M5STACK_PAPERCOLOR-romfs/` and `build/M5STACK_PAPERCOLOR-lvgl/`.
+It removes MicroPython's generated QSTR/module/root-pointer caches before
+each build so removed C or frozen modules cannot leave stale registrations.
+Builds do not access USB or install firmware.
 
-#### Verified compilation comparison
+#### Verified build and runtime comparison
 
-The 2026-12-16 comparison excluded unfinished SD changes by exporting committed
-board sources from `a97b8be8b05bb9704beea01614c4d5b1750d7c5e`. To reproduce that
-source layout in a fresh destination:
-
-```sh
-mkdir -p build/lvgl-spike-source/upstream/m5stack
-git archive a97b8be boards/M5STACK_PAPERCOLOR | tar -x -C build/lvgl-spike-source
-ln -s ../../../../upstream/m5stack/M5GFX build/lvgl-spike-source/upstream/m5stack/M5GFX
-```
-
-Use the Docker command above with
-`BOARD_DIR=/project/build/lvgl-spike-source/boards/M5STACK_PAPERCOLOR`.
-For the native-only comparison, omit `USER_C_MODULES` and use
-`BUILD=/project/build/M5STACK_PAPERCOLOR-native-proof`.
-Both builds used the unchanged MicroPython/M5GFX and IDF pins documented above.
+Both 2026-12-16 profiles use the pinned MicroPython/M5GFX/IDF sources and the
+same partition table:
 
 | Profile | Merged BIN bytes | Application bytes | Free in 3 MiB application partition |
 | --- | ---: | ---: | ---: |
-| Native only | 1,852,816 | 1,787,280 | 1,358,448 |
-| Native plus minimal LVGL | 2,358,384 | 2,292,848 | 852,880 |
+| Native only | 1,852,992 | 1,787,456 | 1,358,272 |
+| Native plus minimal LVGL | 2,358,736 | 2,293,200 | 852,528 |
 
-Merged SHA-256 values for this source layout:
+Merged SHA-256 values:
 
-- Native: `e533e9181353c5cbceea2b1219df03504cb83949bedb30aef92ff5078537a995`.
-- LVGL: `f96176ff142d763290b8aeed306b20e8e9e3b4a69066ce89eb5b6dafa9e8a52c`.
+- Native:
+  `696d7083a500cb1df06d2b297f9b55f4f5d703909c7c265e97aefd5cf9b8958c`.
+- LVGL:
+  `5f0a3797f43016138d1064a5042215bb8f54768bc251d2db29e96face03bf224`.
 
-The generated SDK configuration and partition table are byte-identical between
-profiles. Bootloader, partition-table and application bytes were checked against
-their offsets in each merged image. Generated registrations retain
-`ed2208_native` in both profiles and add `lvgl` only to the optional profile.
-The LVGL build registers its four GC state/root fields and compiles the
-MicroPython allocator and generated display/flush/event APIs. These checks do
-not prove runtime GC safety, callback behavior, or heap availability.
+The generated SDK configuration and partition table are byte-identical.
+Generated registrations retain `ed2208_native` in both profiles and add
+`lvgl` only to the optional one. The native image was installed and confirmed
+not to import `lvgl`; the LVGL image was installed separately with ROMFS
+preserved.
 
-#### Device gate still open
-
-Neither comparison image has been flashed. Internal DMA heap, PSRAM/GC peaks,
-USB/ROMFS behavior on these images, callbacks and event-loop behavior remain
-unverified. Do not call this profile supported yet (`m5paco-b5l.21`).
-
-After separately approved firmware installation, run
+Run
 [the bounded device fixture](../../tests/lvgl_build.py) with the selected port:
 
 ```sh
 mpremote connect /dev/ttyACM0 run tests/lvgl_build.py
 ```
 
-It exercises 64-bit conversion, a 400 x 600 offscreen display with one 48,000-byte
-tile, the selected widgets/font, GC-retained buffers/callbacks, VM-thread event
-dispatch and an asyncio heartbeat. It prints heap snapshots and the sampled GC
-high-water mark. No panel GPIO, waveform, SD, audio or radio operation is used.
-The fixture passes Ruff, scoped type checking (the two firmware-only modules
-have no host stubs), and the pinned `mpy-cross`; it has **not** run on-device.
-Repeat across soft resets, measure the native-only baseline with the same
-imports, and retain the runtime results before closing the build gate.
+It exercises signed 64-bit conversion, a 400 x 600 offscreen display with one
+48,000-byte tile, the selected widgets/font, GC-retained buffers/callbacks,
+VM-thread event dispatch and an asyncio heartbeat. It does not access panel
+GPIO, waveforms, SD, audio or radio.
+
+The clean LVGL image passed this fixture on-device: 912,000 rendered bytes,
+34 flushes, 25 complete frames, five events, 20 ms maximum heartbeat gap and
+59,152 bytes peak GC allocation. GC allocation was 58,384 bytes after widget
+construction and 59,120 bytes after rendering; 8,320,372 bytes of PSRAM and
+the ROMFS module list remained available. The board was then restored to the
+native profile and verified to import `papercolor` and `ed2208_native` while
+rejecting `import lvgl`.
+
+This proves the build/import/runtime gate, not the ED2208 LVGL flush adapter or
+hardware display refresh.
 
 ## Updating the pinned source
 
