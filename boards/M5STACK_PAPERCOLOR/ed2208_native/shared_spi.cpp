@@ -183,6 +183,31 @@ static mp_obj_t ed2208_sd_spi_write(mp_obj_t self_in, mp_obj_t buffer_in)
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(ed2208_sd_spi_write_obj, ed2208_sd_spi_write);
 
+static mp_obj_t ed2208_sd_spi_read(size_t n_args, const mp_obj_t *args)
+{
+    size_t length = mp_obj_get_int(args[1]);
+    if (length > 32)
+    {
+        mp_raise_ValueError(MP_ERROR_TEXT("SD SPI read request too large"));
+    }
+    uint8_t fill = n_args > 2 ? mp_obj_get_int(args[2]) : 0x00;
+    if (sd_device == nullptr)
+    {
+        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("SD SPI is not initialized"));
+    }
+    uint8_t tx[32];
+    uint8_t rx[32];
+    memset(tx, fill, length);
+    spi_transaction_t transaction = {};
+    transaction.length = length * 8;
+    transaction.tx_buffer = tx;
+    transaction.rx_buffer = rx;
+    check_spi(spi_device_polling_transmit(sd_device, &transaction));
+    return mp_obj_new_bytes(rx, length);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(ed2208_sd_spi_read_obj, 2, 3,
+    ed2208_sd_spi_read);
+
 static mp_obj_t ed2208_sd_spi_readinto(size_t n_args, const mp_obj_t *args)
 {
     mp_buffer_info_t buffer;
@@ -243,6 +268,7 @@ static const mp_rom_map_elem_t ed2208_sd_spi_locals_table[] = {
     {MP_ROM_QSTR(MP_QSTR_init), MP_ROM_PTR(&ed2208_sd_spi_init_obj)},
     {MP_ROM_QSTR(MP_QSTR_deinit), MP_ROM_PTR(&ed2208_sd_spi_deinit_obj)},
     {MP_ROM_QSTR(MP_QSTR_write), MP_ROM_PTR(&ed2208_sd_spi_write_obj)},
+    {MP_ROM_QSTR(MP_QSTR_read), MP_ROM_PTR(&ed2208_sd_spi_read_obj)},
     {MP_ROM_QSTR(MP_QSTR_readinto), MP_ROM_PTR(&ed2208_sd_spi_readinto_obj)},
     {MP_ROM_QSTR(MP_QSTR_write_readinto), MP_ROM_PTR(&ed2208_sd_spi_write_readinto_obj)},
 };

@@ -13,6 +13,8 @@ REG_PWR_SRC = const(0x04)
 REG_PWR_CFG = const(0x06)
 REG_GPIO_MODE = const(0x10)
 REG_GPIO_OUT = const(0x11)
+REG_GPIO_IN = const(0x12)
+REG_GPIO_PULL = const(0x14)
 
 PWR_CHARGE = const(1 << 0)
 PWR_DCDC = const(1 << 1)
@@ -20,8 +22,9 @@ PWR_LDO = const(1 << 2)
 PWR_BOOST = const(1 << 3)
 
 GPIO_DISPLAY = const(0)
+GPIO_SD_DETECT = const(1)
 GPIO_SD_POWER = const(3)
-GPIO_SD_DETECT = const(4)
+GPIO_SD_DETECT_POWER = const(4)
 
 
 class M5PM1:
@@ -96,10 +99,56 @@ class M5PM1:
         return self._set_gpio_output(GPIO_SD_POWER, enabled)
 
     def is_sd_detect_enabled(self):
-        return self._is_gpio_output_high(GPIO_SD_DETECT)
+        return self._is_gpio_output_high(GPIO_SD_DETECT_POWER)
 
     def set_sd_detect_power(self, enabled):
-        return self._set_gpio_output(GPIO_SD_DETECT, enabled)
+        return self._set_gpio_output(GPIO_SD_DETECT_POWER, enabled)
+
+    def prepare_sd_detect(self):
+        mode = self._read(REG_GPIO_MODE, 1)[0]
+        pull = self._read(REG_GPIO_PULL, 1)[0]
+        output = self._read(REG_GPIO_OUT, 1)[0]
+        previous = (
+            bool(mode & (1 << GPIO_SD_DETECT)),
+            (pull >> (GPIO_SD_DETECT * 2)) & 0x03,
+            bool(output & (1 << GPIO_SD_DETECT_POWER)),
+            bool(mode & (1 << GPIO_SD_DETECT_POWER)),
+        )
+
+        self._update_byte(
+            REG_GPIO_MODE,
+            1 << GPIO_SD_DETECT,
+            0,
+        )
+        self._update_byte(
+            REG_GPIO_PULL,
+            0x03 << (GPIO_SD_DETECT * 2),
+            0x01 << (GPIO_SD_DETECT * 2),
+        )
+        self.set_sd_detect_power(True)
+        return previous
+
+    def restore_sd_detect(self, state):
+        detect_mode, pull, output, output_mode = state
+        self.set_sd_detect_power(output)
+        self._update_byte(
+            REG_GPIO_MODE,
+            1 << GPIO_SD_DETECT_POWER,
+            (1 << GPIO_SD_DETECT_POWER) if output_mode else 0,
+        )
+        self._update_byte(
+            REG_GPIO_PULL,
+            0x03 << (GPIO_SD_DETECT * 2),
+            pull << (GPIO_SD_DETECT * 2),
+        )
+        self._update_byte(
+            REG_GPIO_MODE,
+            1 << GPIO_SD_DETECT,
+            (1 << GPIO_SD_DETECT) if detect_mode else 0,
+        )
+
+    def is_sd_present(self):
+        return not bool(self._read(REG_GPIO_IN, 1)[0] & (1 << GPIO_SD_DETECT))
 
     def _set_power_bit(self, mask, enabled):
         enabled = self._check_bool(enabled)
@@ -112,6 +161,12 @@ class M5PM1:
 
     def _is_gpio_output_high(self, gpio):
         return bool(self._read(REG_GPIO_OUT, 1)[0] & (1 << gpio))
+
+    def _update_byte(self, reg, mask, value):
+        current = self._read(reg, 1)[0]
+        updated = (current & ~mask) | (value & mask)
+        if updated != current:
+            self._write(reg, bytes((updated,)))
 
     def _set_gpio_output(self, gpio, enabled):
         enabled = self._check_bool(enabled)

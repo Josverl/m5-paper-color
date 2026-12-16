@@ -22,6 +22,29 @@ application use of the display. Avoid powering off a mounted card. Use the
 [MicroPython VFS documentation](https://docs.micropython.org/en/latest/library/vfs.html)
 for the selected firmware version.
 
+The ROMFS `papercolor_sd` wrapper uses the staged MIT `sdcard` driver with the
+native `papercolor.spi()` transport. `card_present()` temporarily enables the
+PMIC detect pullup and restores it. `open()` then powers the SD rail, creates
+the card and leaves mounting explicit:
+
+```python
+import papercolor
+from papercolor_sd import PaperColorSD
+
+storage = PaperColorSD(papercolor.power(), papercolor.spi())
+if storage.card_present():
+    storage.open()
+    storage.mount()
+    try:
+        pass  # use ordinary /sd file operations
+    finally:
+        storage.close()
+```
+
+`close()` unmounts first, drives CS inactive, removes only the shared SD device
+and restores the original PYG3/PYG4/GPIO detect state. It never formats a card
+or writes application files automatically.
+
 ## Two RGB LEDs
 
 GPIO21 carries the data stream. The schematic identifies WS2812B-4020 LEDs;

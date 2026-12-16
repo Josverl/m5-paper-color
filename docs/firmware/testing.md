@@ -152,6 +152,7 @@ Test scripts are executed from the host, not installed as application files.
 | RGB LEDs | GRB/800 kHz wrapper displays two bounded RGB tuples; visual check confirmed position 1 red, position 2 green, then clear and exact LDO restoration |
 | M5PM1 status and RGB rail | Read identity/source/configuration, toggle the RGB LDO, verify the PMIC reports the requested state, and restore the exact original register |
 | Grove no-power lifecycle | Lazy separate I2C(1) creation and owned-only cleanup completed without changing BOOST or disrupting the internal bus; fixture communication remains separate hardware acceptance |
+| microSD lifecycle | Active-low card detect with card removed and reinserted; approved card mounted on the native shared transport, one dedicated test file was written/read/removed, and both mount and SD power/detect state were restored |
 
 I2C checks deliberately use `I2C(0)`'s board defaults at 100 kHz rather than
 supplying pins, so successful transactions also exercise the external board's
@@ -169,7 +170,7 @@ requires its own setup and approval.
 | Buttons A/B/C | Interactive press/release checks on GPIO10/9/1, active-low; reading an idle bit alone is not functional coverage |
 | Spectra 6 display | Approved PMIC/EPD power sequencing, BUSY timeout, test pattern, visual color/orientation assessment and safe shutdown |
 | ES8311/ES7210 audio | Approved codec power-up, identity/register checks, known capture signal, bounded-volume playback/loopback |
-| microSD | Known card and approved SD power; dedicated test file only, never automatic formatting |
+| microSD/display coexistence | Alternate SD and native display transfers after both clients are integrated; current microSD mount/file lifecycle does not claim display coexistence |
 | IR transmitter | Receiver/photodiode fixture and protocol capture, not an unexplained GPIO pulse |
 | Grove fixture | Approved 3.3 V-logic I2C accessory or loopback with documented address; verify a transaction and exact BOOST restoration before claiming port operation |
 | M5PM1 peripheral loads | Verify display, SD and Grove availability while each downstream driver controls its load; current PMIC register coverage does not claim those peripherals work |

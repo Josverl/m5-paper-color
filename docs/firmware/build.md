@@ -189,8 +189,8 @@ bytes, SPI2, 4 MHz and the exact display pins; its final readiness flag is
 On 2026-12-16, `python3 scripts/build_firmware.py 4` succeeded in the pinned
 IDF 5.5.6 container. After adding the shared SPI transport, the merged image
 SHA-256 was
-`c72c8181616d46ee4520ef293570ed087d49fad556abb39232c74d2e27e250d5`.
-The 1,787,280-byte application left 1,358,448 bytes in the 3 MiB partition.
+`64080a993c019be6198cff1e333f9f635b78f9522b328ba78357b2957de89ab1`.
+The 1,787,456-byte application left 1,358,272 bytes in the 3 MiB partition.
 Generated C/QSTR/module definitions and both ED2208 and SPI object files were
 verified. This image was not flashed.
 

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+
 import importlib.util
 import sys
 import types
@@ -116,6 +118,26 @@ class M5PM1Tests(unittest.TestCase):
         self.assertFalse(previous)
         self.assertEqual(bus.writes[-2][1:], (self.module.REG_GPIO_MODE, b"\x08"))
         self.assertEqual(bus.writes[-1][1:], (self.module.REG_GPIO_OUT, b"\x08"))
+
+    def test_sd_detect_prepares_active_low_input_and_restores_exact_state(self):
+        bus = FakeI2C()
+        bus.registers[self.module.REG_GPIO_MODE] = 0x12
+        bus.registers[self.module.REG_GPIO_OUT] = 0x00
+        bus.registers[self.module.REG_GPIO_PULL] = 0x08
+        bus.registers[self.module.REG_GPIO_IN] = 0x00
+        controller = self.module.M5PM1(bus)
+
+        saved = controller.prepare_sd_detect()
+
+        self.assertEqual(saved, (True, 2, False, True))
+        self.assertTrue(controller.is_sd_present())
+        self.assertFalse(controller._read(self.module.REG_GPIO_MODE, 1)[0] & 0x02)
+        self.assertTrue(controller._read(self.module.REG_GPIO_OUT, 1)[0] & 0x10)
+
+        controller.restore_sd_detect(saved)
+        self.assertEqual(bus.registers[self.module.REG_GPIO_MODE], 0x12)
+        self.assertEqual(bus.registers[self.module.REG_GPIO_PULL], 0x08)
+        self.assertEqual(bus.registers[self.module.REG_GPIO_OUT], 0x00)
 
     def test_read_failure_is_not_retried_or_converted_to_success(self):
         cause = OSError("missing ACK")
