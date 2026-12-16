@@ -21,6 +21,13 @@ This removed the need to unplug for the initial recovery, but did not by itself
 provide an esptool-only, unattended flashing procedure: that recovery used the
 separate Linux `usbreset` utility and elevated permissions.
 
+## Possibly related
+
+- https://github.com/espressif/esp-idf/issues/15597
+- https://github.com/espressif/esp-idf/issues/19665
+- https://github.com/espressif/arduino-esp32/issues/6762
+- https://github.com/mu-editor/mu/issues/2313
+
 ## Environment
 
 | Item | Observed |
