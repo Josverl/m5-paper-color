@@ -30,6 +30,8 @@ For custom firmware, see the [build guide](firmware/build.md) and external
 [PaperColor board definition](../boards/M5STACK_PAPERCOLOR).
 For regression/peripheral coverage, runnable recipes, and measured results, see
 the [testing approach](firmware/testing.md).
+For the ongoing flashing investigation, see the
+[draft USB bootloader bug report](research/usb-bootloader-flashing-bug.md).
 
 ## Evidence conventions
 
