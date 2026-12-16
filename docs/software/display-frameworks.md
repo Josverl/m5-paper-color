@@ -44,7 +44,7 @@ These are inspected snapshots, not dependency additions or validated build pins.
 | micro-gui | [README at `0d2e07f`](https://github.com/peterhinch/micropython-micro-gui/blob/0d2e07f2a971b6bbef68cae8593653286783ce83/README.md), especially sections 3 and 10 | Python library, three-button support; documented e-paper support is limited to a different panel with faster partial refresh |
 | micro-gui writer | [`writer.py`](https://github.com/peterhinch/micropython-micro-gui/blob/0d2e07f2a971b6bbef68cae8593653286783ce83/gui/core/writer.py) | Checks `isinstance(device, framebuf.FrameBuffer)`; a duck-typed native display wrapper alone is insufficient |
 | micro-gui refresh | [`Screen.auto_refresh`](https://github.com/peterhinch/micropython-micro-gui/blob/0d2e07f2a971b6bbef68cae8593653286783ce83/gui/core/ugui.py) | Continuously calls refresh; detects `do_refresh`, `complete` and `lock_mode`; e-paper and granular `lock_mode` cannot be combined |
-| Official LVGL binding | [README](https://github.com/lvgl/lv_binding_micropython/blob/032dda4b7e8419702a4b9c4c8748a4d85d51be61/README.md), [external-module CMake](https://github.com/lvgl/lv_binding_micropython/blob/032dda4b7e8419702a4b9c4c8748a4d85d51be61/micropython.cmake) | Native/hybrid display drivers are supported; an external-module route exists, but compatibility with this project's MicroPython/IDF still needs a build spike |
+| Official LVGL binding | [README](https://github.com/lvgl/lv_binding_micropython/blob/032dda4b7e8419702a4b9c4c8748a4d85d51be61/README.md), [external-module CMake](https://github.com/lvgl/lv_binding_micropython/blob/032dda4b7e8419702a4b9c4c8748a4d85d51be61/micropython.cmake) | An isolated optional build now compiles on the existing pins with local CMake/API compatibility glue; [artifact evidence and the open device gate](../firmware/build.md#optional-lvgl-build-profile-experimental) are documented separately |
 | Matching LVGL | [`c033a98`, version 9.3.0](https://github.com/lvgl/lvgl/blob/c033a98afddd65aaafeebea625382a94020fe4a7/lv_version.h) | The inspected binding's LVGL gitlink; pin both together rather than mixing arbitrary releases or v8 examples |
 | Alternative LVGL stack | [lvgl-micropython `d2d2646`](https://github.com/lvgl-micropython/lvgl_micropython/blob/d2d26467fa4cb9e99e569d899709043d086f7a6f/README.md) | Separate binding/build system with MicroPython as a dependency; not interchangeable with official binding instructions |
 | u8g2 | [README at `761f68c`](https://github.com/olikraus/u8g2/blob/761f68c0858aa370b4361d81ab8c4c452e76582e/README.md) | Monochrome graphics/fonts; not an established ED2208 six-color driver or proof of a compatible MicroPython binding |
@@ -186,6 +186,10 @@ Check generated bindings, native callbacks, allocator/GC roots, USB, ROMFS and
 the actual application partition headroom. Do not silently repartition or replace
 upstream MicroPython. Consider the alternative binding stack only after recording
 a concrete blocker, with its own build instructions and explicit scope decision.
+
+The [minimal official-binding build](../firmware/build.md#optional-lvgl-build-profile-experimental)
+now fits without repartitioning. It remains experimental: runtime memory,
+GC/event-loop checks and the display adapter are not qualified.
 
 Start with one partial RGB565 draw buffer and a native retained image:
 
