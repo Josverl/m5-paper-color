@@ -1056,3 +1056,202 @@ passed real drawing, immutable first/latest composition, timeout,
 cancellation and BUSY-safe shutdown; **60,060 ms** unchanged caused no extra
 refresh. Instrumented maximum heartbeat gap **872 ms**. The baseline image is
 left installed with the display safely closed, not an optional GUI image.
+
+### Phase-level responsiveness measurements, 2026-12-16
+
+Task `m5paco-b5l.27`, same selected PaperColor and the native-only image/ROMFS
+from the restoration above. Firmware source `e077014`; the new
+`tests/display_latency.py` fixture is transferred by the runner, not installed.
+No production path, buffer policy or latency threshold is changed.
+MicroPython cannot run the CPython sampling/cProfile backends; bounded
+`ticks_us()` wall measurements and a 5 ms asyncio input/heartbeat task are used.
+These are elapsed times, not CPU-time samples.
+
+| Check | Result |
+| --- | --- |
+| Fixture Ruff and explicit ty | Passed with `romfs`, `romfs/lib` and device unittest search roots |
+| Three-cycle phase/input/SD capture | Run 1 idle-output timeout; run 2 passed one case / three physical cycles |
+| Optimization | None; no application-specific latency budget has been established |
+
+#### Run 1: runner idle-output timeout
+
+Both native clients were closed, then a targeted hard reset established a
+fresh boot before measurement. Command:
+
+```sh
+cd lib/micropython/tests
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-tests.py \
+  --trace-output \
+  --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --jobs 1 \
+  --result-dir /home/jos/mypython/m5-paper-color/build/test-results/display-latency-20261216-run1 \
+  /home/jos/mypython/m5-paper-color/tests/display_latency.py
+```
+
+Fixture SHA-256
+`bdd19a7338baa23b818d15e3483320d29d2f51254693c8422a873d718ff66e4c`.
+Expected one passing case with three physical cycles and timing JSON.
+Exit 1: case started but produced no terminal result before
+`timeout waiting for first EOF reception`. No timing JSON was captured;
+this is not a pass. Console, `_results.json` and failure output are retained.
+The runner's fallback individual-case count is not evidence that five
+fixture cases ran: this script defines one case, whose completion was unseen.
+There is no device exception traceback in the captured output.
+
+The existing pyboard transport uses a 10-second idle-output timeout. The
+fixture had no intermediate output during three ~15-second waveforms.
+A later resume-only probe observed native open/BUSY/SD all false, so no reset
+or rail cutoff was used as timeout recovery. Added five-second telemetry only
+in the cooperative waveform-wait phase, outside synchronous operation timers.
+Its small reporting cost remains included in waveform heartbeat observations.
+
+#### Run 2: three-cycle capture passed
+
+After confirming both clients closed, hard-reset only the selected board and
+repeated the command with result directory
+`build/test-results/display-latency-20261216-run2`. Exit 0: one script/one
+case passed, zero failures, skips or ignored tests; console and `_results.json`
+agree. Raw per-operation times, GC deltas, heartbeat/input observations and
+nine heap snapshots are retained in its console JSON.
+
+Three real SHT40/RTC dashboards were rendered/refreshed. First cycle measured
+upload/start separately; the next two measured normal `Canvas.show()` with
+test-only timing around its unchanged native calls. Every phase queued a
+synthetic PRESS into the real B-button event queue and verified consumption by
+the 5 ms application poller. These are queue-to-application latencies, not
+physical switch/debounce measurements. SD used the existing default 1.32 MHz:
+all three verified 4,096-byte write/sync/read roundtrips started and finished
+inside physical BUSY. The dedicated new test file was removed, the initial
+directory entry set restored, and both native clients closed with original
+display power restored.
+
+| Synchronous operation | Observed milliseconds |
+| --- | ---: |
+| Display + PMIC initialization, 3 samples | 56.597-60.762 |
+| Packed Canvas allocation, 3 | 7.912-12.659 |
+| Native 48,000-byte RGB565 tile conversion, 3 | 18.060-18.082 |
+| Actual SHT40 measurement, 3 | 11.894-11.921 |
+| Actual RX8130 read, 3 | 3.160-3.210 |
+| Native dashboard drawing, 3 | 5.580-5.613 |
+| 120,000-byte immutable snapshot, 3 | 20.072-20.911 |
+| Native conversion/upload, 3 | 126.094-126.109 |
+| Native refresh start, 3 | 365.370-365.414 |
+| Complete changed Canvas commit, 2 | 505.512-505.519 |
+| Unchanged Canvas commit, 2 | 4.228-4.229 |
+| SD open / mount, one each | 343.094 / 53.837 |
+| SD 4,096-byte durable roundtrip, 3 | 187.638-192.938 |
+| Sleep / wake-reset, 3 each | 0.115-0.117 / 31.248-31.256 |
+| Safe close + PMIC restoration, 3 | 5.160-5.177 |
+
+Physical BUSY after refresh-start returned lasted 14.699-14.728 seconds.
+It remained cooperative: measured waveform-phase heartbeat maximum 40.075 ms.
+This includes real Buttons polling and five-second telemetry; its difference
+from the earlier minimal native heartbeat needs separate poller attribution.
+Worst queued-input observations were 544.933 ms during a changed commit,
+405.138 ms during isolated refresh start and 232.683 ms during SD I/O.
+Even short-operation input observations include ~33 ms of poller/measurement
+overhead; they are not attributed entirely to the native operation.
+
+Active PSRAM free was stable at **7,139,900 bytes** in all three cycles;
+boot low-water **7,139,900**. Main DMA active free was **197,764**,
+boot low-water **196,732**. The first cycle has no Canvas-retained snapshot;
+later active GC allocations include the extra 120,000-byte immutable image.
+The fixture's separate 48,000-byte source tile, 4,096-byte SD payload and
+growing telemetry are test overhead, not new production buffers. GC deltas
+are net allocation at sampled boundaries, not peaks; `null` means unmeasured.
+No optimization has been introduced on the strength of these measurements.
+
+A targeted, resume-only five-sample probe with both native clients closed
+isolated poller/counter costs (microseconds):
+
+```text
+Buttons.update():             26209, 26032, 26026, 26023, 26029
+Buttons.update(ticks_ms()):      224,   126,   126,   126,   126
+gc.mem_alloc():                 6177,  6054,  6049,  6045,  6049
+```
+
+Each operation was timed with `ticks_us()`/`ticks_diff()` in a five-iteration
+loop; the timestamped variant used the existing public `now` parameter.
+The actual default poller imports `ticks_ms` inside every call; all individual
+Button methods already cache their clock functions. This is measured poller
+overhead, not a 26 ms native BUSY call. No physical input was synthesized by
+changing GPIOs; the probe installed/closed only its own Buttons owner.
+
+Run-2 source is preserved at
+`build/test-results/display-latency-20261216-run2/source.py`, SHA-256
+`ae1a35be4e3f4232110b3966fc18317250dcd225fd6d0fc2a415281f31d1ef75`.
+Removed per-operation GC scans from the next fixture version: they were
+outside operation timers but delayed queued-input consumption. Heap snapshots
+remain outside timed phases. The real default Buttons polling is retained to
+match existing applications; no production optimization is hidden in the
+measurement refinement. Repeat capture follows.
+
+#### Run 3: USB reset/re-enumeration race, no tests executed
+
+The refined fixture passed Ruff and explicit ty. After targeted reset, the
+runner was launched before USB serial had finished returning. Same command
+with result directory `build/test-results/display-latency-20261216-run3`
+exited 2 during feature detection:
+
+```text
+error: could not detect test instance
+could not enter raw repl: write failed: [Errno 19] No such device
+```
+
+No fixture case ran and no timing/pass is claimed. Console is retained;
+startup did not produce `_results.json`. Re-enumeration/identity must succeed
+before the next runner invocation. No additional flash or erase is needed.
+
+#### Run 4: final counter-free timing windows passed
+
+Read-only USB inspection matched serial `441bf6c1333c0000`, VID/PID303a:4001;
+a targeted probe confirmed unique ID `441bf6c1333c`, native base variant and
+both clients closed. No further reset was issued before the runner.
+Repeated the same command with result directory
+`build/test-results/display-latency-20261216-run4`. Fixture SHA-256:
+`aa1a772d9a79593aa26c38564e74e964c005faa19330df0ffe0b5cf1b0c93a8a`.
+Exit 0: one case passed with three real refresh cycles and SD roundtrips;
+zero failed, skipped or ignored. Console and `_results.json` agree.
+Ruff/explicit ty passed for this exact fixture.
+
+Final operation times below exclude GC-counter scans; per-cycle heap snapshots
+are still outside operation timers. JSON `samples_name_us` contains name/time
+pairs, not the earlier run's GC-delta triples.
+
+| Synchronous operation | Final milliseconds |
+| --- | ---: |
+| Display + PMIC initialization, 3 samples | 56.567-57.316 |
+| Packed Canvas allocation, 3 | 7.924-12.681 |
+| Native 48,000-byte RGB565 conversion, 3 | 18.052-18.072 |
+| SHT40 / RX8130, 3 each | 11.859-11.885 / 3.152-3.168 |
+| Dashboard drawing / 120,000-byte copy, 3 each | 5.575-5.591 / 20.077-20.906 |
+| Native conversion/upload, 3 | 126.092-126.096 |
+| Native refresh start, 3 | 365.360-365.421 |
+| Complete changed / unchanged Canvas commit, 2 each | 505.489-505.509 / 4.232-4.246 |
+| SD open / mount, one each | 400.148 / 53.840 |
+| SD 4,096-byte durable roundtrip, 3 | 187.984-193.033 |
+| Sleep / wake-reset, 3 each | 0.107-0.110 / 34.001-34.120 |
+| Safe close + PMIC restoration, 3 | 5.150-5.161 |
+
+Queued-input maximum during changed commits was **533.002 ms**; corresponding
+heartbeat maximum **533.058 ms**. SD roundtrip input maximum was **220.454 ms**.
+Waveform-only application heartbeat remained **40.070 ms**, including the
+measured ~26 ms default Buttons poll. The full physical BUSY period was
+14.724-14.735 seconds, not a blocking VM call. Active PSRAM/DMA free and
+low-water values matched run 2. A final resume-only probe confirmed display
+and SD closed; baseline native firmware/ROMFS remains installed.
+
+**Decision:** retain the current production implementation. The largest
+single synchronous display phase is refresh-start (~365 ms), followed by
+upload (~126 ms); an explicit complete commit costs ~506 ms. Initial GUI
+qualification maxima of ~0.87/1.0/2.1 seconds included consecutive application
+work before yielding, rather than a single long waveform wait. The earlier
+100 ms heuristic is not an acceptance requirement, and no demonstrated
+application deadline justifies new chunking, workers or buffers.
+
+If a later application requires shorter input delay, agree its specific budget
+first. Candidate work is now concrete: separate consecutive application work
+with yields, use the existing timestamped Buttons API where appropriate, or
+investigate the native start/upload phases. None was silently adopted here.
+There is no production before/after speedup or extra memory cost to claim;
+the repeated measurements complete the task without speculative optimization.

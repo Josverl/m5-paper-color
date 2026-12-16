@@ -386,10 +386,12 @@ Future acceptance includes at least three full refresh/sleep/reset cycles, all
 six colors, nibble/byte order, orientation and clipped/odd rectangles. Target
 zero extra physical refreshes during 60 unchanged seconds and at most one latest
 pending image during BUSY. The earlier **100 ms** maximum `asyncio` heartbeat
-gap is **not a baseline acceptance gate**. Responsiveness optimisation is deferred
-to `m5paco-b5l.27`, after `.11`, and any latency budget must follow demonstrated
-application needs. The measured 394 ms synchronous conversion/upload is acceptable
-for baseline bring-up. Exercise
+gap is **not a baseline acceptance gate**. The completed
+[`.27` phase measurements](../firmware/testing.md#phase-level-responsiveness-measurements-2026-12-16)
+separate ~126 ms upload, ~365 ms refresh-start and ~506 ms complete commits.
+Default button polling also costs ~26 ms; its existing timestamped API avoids
+the repeated import. No production optimization was adopted without a
+demonstrated application budget. Exercise
 allocation failure, BUSY timeout, cancellation, SD coexistence, button handling,
 safe sleep and absence of optional dependencies.
 

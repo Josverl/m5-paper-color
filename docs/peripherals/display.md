@@ -53,8 +53,10 @@ verified all six colors and three full refresh/reset cycles with a fixed pattern
 The [general native backend](../firmware/build.md#native-ed2208-backend) now
 supports application-supplied frames, all four rotations and cooperative long
 BUSY waits. The packed drawing bridge below is also hardware-qualified;
-optional framework adapters are deployed separately. Responsiveness optimisation
-is deferred to `m5paco-b5l.27`.
+optional framework adapters are deployed separately.
+[Phase-level responsiveness measurements](../firmware/testing.md#phase-level-responsiveness-measurements-2026-12-16)
+separate ~126 ms upload, ~365 ms refresh-start and ~506 ms complete commits.
+Further optimization requires a demonstrated application latency budget.
 
 Memory calculations, not measured allocations:
 
