@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+
 """Explicit power and lifecycle for the two PaperColor RGB LEDs."""
 
 from micropython import const
@@ -58,9 +60,7 @@ class RGBLEDs:
             red, green, blue = color
             for component in color:
                 if not 0 <= component <= self._max_component:
-                    raise ValueError(
-                        "RGB components must be 0..%d" % self._max_component
-                    )
+                    raise ValueError("RGB components must be 0..%d" % self._max_component)
             self._pixels[index] = (red, green, blue)
         self._pixels.write()
 
@@ -83,10 +83,7 @@ class RGBLEDs:
                 self._power.set_rgb_power(self._original_power)
         except Exception as restore_error:
             if clear_error is not None:
-                raise RuntimeError(
-                    "RGB clear failed: %s; power restoration failed: %s"
-                    % (clear_error, restore_error)
-                ) from clear_error
+                raise RuntimeError("RGB clear failed: %s; power restoration failed: %s" % (clear_error, restore_error)) from clear_error
             raise
         finally:
             self._active = False
@@ -99,4 +96,3 @@ class RGBLEDs:
     def _ensure_open(self):
         if not self._active:
             raise RuntimeError("RGB LEDs are not open")
-

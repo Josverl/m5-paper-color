@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 easytarget
+# SPDX-FileCopyrightText: Copyright (c) 2026 Owen Carter
 # SPDX-FileCopyrightText: Copyright (c) M5Stack Technology CO LTD
 # SPDX-License-Identifier: BSD-3-Clause AND MIT
 

@@ -1,0 +1,109 @@
+PaperColor baseline ROMFS source and license notices
+==================================================
+
+This image contains Python drivers/examples only, not native firmware.
+The installed firmware must separately provide ed2208_native, SharedSD,
+machine.I2S and the board's standard MicroPython APIs.
+
+Project integration (MIT):
+  dashboard.py, record_sample.py, lib/papercolor.py,
+  lib/papercolor_audio.py, lib/papercolor_buttons.py,
+  lib/papercolor_display.py, lib/papercolor_framebuf.py,
+  lib/papercolor_grove.py, lib/papercolor_rgb.py,
+  lib/papercolor_sd.py, lib/papercolor_sleep.py.
+  Audio/register/button behavior also follows the M5Stack references below;
+  original attribution is retained in each module.
+
+Adapted standalone drivers and pinned references:
+  lib/m5pm1.py: M5Stack M5PM1 (2023), MIT
+    https://github.com/m5stack/M5PM1
+    315d2899c863ae34b59197392b9f4c59490751ef
+  lib/sht4x.py: dependency-free adaptation of UiFlow driver/sht4x.py, MIT
+    2017 Scott Shawcroft / Adafruit; 2021 ladyada / Adafruit
+    https://github.com/m5stack/uiflow-micropython
+    a61a29409f09f1f4bebae05e15c4bd6dcc4956b6
+  lib/sdcard.py: micropython-lib sdcard, MIT
+    Copyright (c) 2013, 2014 micropython-lib contributors
+    https://github.com/micropython/micropython-lib
+    aad98b7a124cf8246663626010bc96024ec490ab
+  lib/rx8130.py: Codeberg RX8130CE calendar/BCD implementation, BSD-3-Clause;
+    M5Unified RX8130_Class alarm and charging reference, MIT.
+    Copyright (c) 2026 Owen Carter; Copyright (c) 2026 easytarget
+    https://codeberg.org/easytarget/rx8130ce-micropython
+    d3a8e1e47f4f7dec9c15b08751cb4e91e36889fb
+    The source file declares BSD-3-Clause, although its repository LICENSE
+    says MIT. Both notices are retained here; the adaptation declares
+    BSD-3-Clause AND MIT, not an inferred relicensing.
+  Board audio/RTC/button references: M5Stack M5Unified, MIT
+    Copyright (c) 2021 M5Stack; 2026 M5Stack Technology CO LTD
+    https://github.com/m5stack/M5Unified
+    fb20bf98cf73416bf15e004cd4b2237972900f7d
+
+The project Git commit and image SHA-256 are recorded separately by each
+qualification/deployment, not embedded as a self-referential image checksum.
+Source headers retain individual copyright and SPDX identifiers.
+Native firmware pins, build configuration and notices are separate from this
+Python bundle; see the project's upstream manifest and firmware report.
+
+Qualification boundaries
+------------------------
+See docs/firmware/testing.md in the source repository for actual hardware
+results and prerequisites, including an owner-approved SD card. No app runs
+automatically. record_sample requires an explicit /sd/ log path and B press.
+No microphone capture, audible output, Grove power, PMIC shutdown or sleep
+is started by importing these modules.
+IR and optional nano-gui/LVGL profiles are not included or qualified by this
+baseline. A ROMFS update cannot add their native firmware requirements.
+Grove has only the documented owner-confirmed 5 V-input BMP180 qualification;
+neither a regulated 3.3 V output nor the unloaded 5 V voltage is certified.
+
+MIT License
+-----------
+Copyright holders are listed above and in the accompanying source headers.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+BSD 3-Clause License (RX8130CE source contribution)
+------------------------------------------------
+Copyright (c) 2026 Owen Carter
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.

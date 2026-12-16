@@ -1,7 +1,18 @@
 # Driver and firmware catalog
 
-Research date: **2026-12-15**. All compatibility statements below are based on
-documentation/source inspection, not tests on this project's board.
+Research date: **2026-12-15**. The candidate tables below remain source research,
+not blanket compatibility claims. Subsequent board-qualified standalone
+drivers and thin integration are packaged in [ROMFS](../../romfs/), with
+[source/license notices](../../romfs/SOURCES.txt). Actual per-feature results,
+prerequisites and failures are authoritative in the
+[hardware matrix](../firmware/testing.md).
+
+The baseline provides SHT40, RX8130CE, M5PM1, buttons, RGB, native framebuffer
+integration, shared-SPI SD, explicit speaker/microphone streams, Grove access
+and peripheral-aware sleep preparation. This does not certify every register
+or optional method. Grove qualification is specifically the owner-confirmed
+5 V-input BMP180 setup, not an arbitrary 3.3 V sensor/supply. IR and optional
+nano-gui/LVGL profiles are excluded from baseline qualification.
 
 ## Preferred sources by peripheral
 

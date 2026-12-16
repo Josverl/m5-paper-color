@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+
 """Safe PaperColor Grove I2C access with opt-in 5 V supply."""
 
 
@@ -83,10 +85,7 @@ class Grove:
                 self._release_owned_i2c()
         except Exception as i2c_error:
             if power_error is not None:
-                raise RuntimeError(
-                    "Grove power restoration failed: %s; I2C cleanup failed: %s"
-                    % (power_error, i2c_error)
-                ) from power_error
+                raise RuntimeError("Grove power restoration failed: %s; I2C cleanup failed: %s" % (power_error, i2c_error)) from power_error
             raise
         finally:
             self._active = False

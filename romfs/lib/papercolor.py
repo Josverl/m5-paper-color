@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MIT
+
 """PaperColor C151 constants and lazy shared board resources."""
 
 from micropython import const
@@ -134,9 +136,7 @@ class Board:
                 self._clear_owned(name)
 
         if failures:
-            raise RuntimeError(
-                "PaperColor resource cleanup failed: %s" % "; ".join(failures)
-            ) from first_error
+            raise RuntimeError("PaperColor resource cleanup failed: %s" % "; ".join(failures)) from first_error
 
     @staticmethod
     def _create(name, factory):
@@ -145,9 +145,7 @@ class Board:
         try:
             resource = factory()
         except Exception as error:
-            raise RuntimeError(
-                "PaperColor %s creation failed: %s" % (name, error)
-            ) from error
+            raise RuntimeError("PaperColor %s creation failed: %s" % (name, error)) from error
         if resource is None:
             raise RuntimeError("PaperColor %s factory returned no resource" % name)
         return resource
@@ -156,9 +154,7 @@ class Board:
         try:
             resource = self._power_factory(self.i2c())
         except Exception as error:
-            raise RuntimeError(
-                "PaperColor power controller creation failed: %s" % error
-            ) from error
+            raise RuntimeError("PaperColor power controller creation failed: %s" % error) from error
         if resource is None:
             raise RuntimeError("PaperColor power controller factory returned no resource")
         return resource
@@ -177,8 +173,7 @@ class Board:
             self._release(self._i2c)
         except Exception as error:
             raise RuntimeError(
-                "PaperColor power controller creation failed: %s; I2C cleanup failed: %s"
-                % (creation_error, error)
+                "PaperColor power controller creation failed: %s; I2C cleanup failed: %s" % (creation_error, error)
             ) from creation_error
         finally:
             self._clear_owned("I2C")

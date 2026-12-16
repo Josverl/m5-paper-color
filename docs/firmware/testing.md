@@ -8,16 +8,18 @@ Use two complementary layers:
    suite on the physical board, with explicit exclusions for unsafe generic
    hardware wiring and flash/backup-memory mutation.
 
-2. **Peripheral behavior:** obtain a valid sensor measurement and verify that
-   an initialized external clock advances.
+2. **Peripheral behavior:** exercise the implemented drivers and shared
+   resources, with actual measurements/user observations and explicit
+   prerequisites; see the per-feature matrix below.
 
 Keep project tests focused on useful outcomes. Leave generic runtime, memory,
 and filesystem coverage to upstream. Firmware names, module placement, clock
 settings, heap sizes, partition sizes, and chip revision inventories are
 bring-up diagnostics, not ongoing project regression contracts.
 
-Neither layer builds, flashes, erases, formats, enables peripheral power rails,
-or installs a driver automatically. Tests interrupt the running application and
+No test recipe builds, flashes, erases, formats or deploys as a dependency.
+Peripheral fixtures exercise only their explicitly approved loads and rails.
+Tests interrupt the running application and
 use soft resets. Close other serial monitors first. Select the confirmed board
 explicitly; never use an automatic port or a wildcard.
 
@@ -26,10 +28,11 @@ internal RTC during its RTC test, and exercises the `mp-test`/`mp-test2` NVS
 namespaces. Their namespace entries can remain after the tests. Do not treat
 this as a zero-side-effect certification run on an application device.
 
-The project provides ROMFS board integration, lazy shared resources, button
-events and a minimal M5PM1 driver. It does not yet provide the remaining
-peripheral drivers. The I2C tests are small protocol-level hardware checks;
-passing them does not validate another candidate driver's API or behavior.
+The [baseline ROMFS](romfs.md) now packages standalone drivers, lazy board
+integration, GUI-free examples and [source/license notices](../../romfs/SOURCES.txt).
+Qualification is feature-specific: an I2C response alone does not establish
+measurements, audio quality or arbitrary methods. Whole-board physical-button
+timing remains pending where explicitly identified below.
 
 Host tests verify lazy bus creation, shared-object reuse, owned-only cleanup,
 button events and PMIC register/error behavior with fake transports. They do
@@ -73,13 +76,14 @@ The repository [justfile](../../justfile) contains:
 | --- | --- |
 | `just build` | Container build through the existing Makefile, four jobs |
 | `just build 2` | The same build with two jobs |
-| `just romfs [PORT]` | Build and deploy ROMFS from the staged files using mpremote |
-| `just romfs-py [PORT]` | Build and deploy ROMFS without compiling Python files |
+| `just romfs PORT` | Build and deploy ROMFS to an explicitly selected board using mpremote |
+| `just romfs-py PORT` | Build and deploy source ROMFS to an explicitly selected board |
 | `just flash PORT` | Verify and write firmware with the board in bootloader mode |
 | `just erase-flash PORT` | **Destructive**, explicitly erase the selected board's entire flash |
 | `just leave-bootloader PORT` | Supported watchdog reset out of ROM download mode |
 | `just test-setup PORT` | Install the unittest package with mpremote mip |
-| `just test-upstream PORT` | Upstream default stable suite with safety exclusions |
+| `just test-upstream PORT [RUN]` | Upstream default stable suite with safety exclusions; use a fresh RUN to retain results |
+| `just test-bundle PORT RUN` | Explicit SD/display/muted-audio integration; physical B press during refresh required |
 | `just test-board PORT` | Board-specific integration tests |
 | `just test PORT` | Run both suites sequentially; stop on failure |
 
@@ -153,6 +157,7 @@ Test scripts are executed from the host, not installed as application files.
 | M5PM1 status and RGB rail | Read identity/source/configuration, toggle the RGB LDO, verify the PMIC reports the requested state, and restore the exact original register |
 | [Peripheral-aware ESP sleep/wake](../../tests/sleep_wake.py) | Timed, RX8130 IRQ/PYG2 and physical B wake resumed ROMFS application code; actual SD/panel cleanup, failed-unmount recovery and interrupted RTC setup restoration passed; final 2-second steady-green indication visually confirmed |
 | Grove no-power lifecycle | Lazy separate I2C(1) creation and owned-only cleanup completed without changing BOOST or disrupting the internal bus; fixture communication remains separate hardware acceptance |
+| [Baseline bundle / SD sample example](../../romfs/record_sample.py) | Successive ROMFS replacement and real sensor/RTC/display/SD/muted-I2S cleanup passed with explicitly injected software input; **physical B during refresh remains unverified**, so `.17` remains open |
 | [Grove BMP180](../../tests/grove.py) | Approved 5 V-input breakout: address `0x77`, ID `0x55`, compensated 21.5 C / 100833 Pa; internal SHT40/RTC usable afterwards, owned bus closed and full PMIC config restored to `0x17` / BOOST off |
 | microSD lifecycle | Active-low card detect with card removed and reinserted; approved card mounted on the native shared transport, one dedicated test file was written/read/removed, and both mount and SD power/detect state were restored |
 
@@ -2388,3 +2393,193 @@ PYG2 fields are restored. The later unrelated PYG0/PYG3 direction difference
 above remains recorded, not silently rewritten or claimed unchanged.
 No PMIC power-removal, current-consumption or optional frontend sleep
 qualification is claimed.
+
+### Baseline ROMFS bundle qualification, 2026-12-16
+
+Task `m5paco-b5l.17`, starting at `415c833`; prerequisites were closed,
+readiness rechecked and ownership atomically claimed. Optional GUI/IR features
+are outside this baseline. Firmware remains the previously verified native
+image; updates here replace ROMFS only, never firmware or writable storage.
+
+Preflight command: `mpremote connect
+/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume exec` with an explicit
+unique-ID check, idle native-client assertions, installed sleep source hash,
+real SHT40/RTC reads and PMIC config. Exit **0**, log
+`build/test-results/bundle-20261216-preflight/console.log`.
+MicroPython 1.30.0-preview, `M5STACK_PAPERCOLOR`, ESP32-S3R8,
+unique ID `441bf6c1333c`; prior qualified ROMFS A is the 68092-byte
+`build/sleep-16-fixed.romfs`, SHA-256
+`b7e8293fa5003c6815e1b1e8b4f5e17117fc8c52300289c580898c9271c72c9c`.
+Installed sleep source SHA matched
+`df7ced8f0a2602a96ede2ffd0f7cc135a71f646d64eac53b4bf8d014b11634c9`.
+Actual SHT40 **23.05066 C / 46.81338% RH**, RTC
+`(2026,12,16,2,23,29,23,0)`, PMIC config `0x17`.
+Both native display and SD were closed before the regression worker.
+
+Upstream regression: exit **0**, **975 passed / 0 failed / 85 skipped**,
+27073 individual testcases reported (skips are not passes). Console and
+`_results.json` preserved under `build/test-results/bundle-20261216-upstream-run1/`.
+Command from `lib/micropython/tests`:
+`.venv/bin/python -u run-tests.py --test-instance port:PORT --jobs 1
+--result-dir ROOT/build/test-results/bundle-20261216-upstream-run1
+--exclude '(extmod/machine_(i2s_rate|spi_rate|uart.*|pulse|mem_backup.*)|ports/esp32/(esp32_rmt|partition_ota))\.py$'`,
+using the absolute repository host interpreter, root and preflight port above.
+Checkout `52a96d352d6e8ff8a50bca72203e54b404bf6bbe`, CPython 3.12.15,
+PySerial 3.5. Default platform-selected suite, existing reviewed nine hardware
+exclusions unchanged; no network/multi/performance/host-only suites added.
+The existing documented RAM-VFS, internal ESP RTC and test-NVS side effects
+apply. One board/one serial worker; no concurrent board access or multi-tests.
+
+Initial development checks: Ruff rejected synchronous `open` inside the new
+async MicroPython example/fixture (`ASYNC230`, two diagnostics); these exact
+sites now explain the target's synchronous VFS, not a nonexistent async API.
+An initial `ty check romfs/record_sample.py tests/bundle.py` had 12 unresolved
+imports because it omitted the ROMFS library/root and MicroPython unittest
+search paths; this is not recorded as a typing pass. Recipe dry-runs succeeded.
+
+Corrected host checks: **56 focused unittest cases passed**, including four
+new recording cases (physical-event path boundary mocked on host, file failure,
+no-input timeout and cancellation). `PYTHONDONTWRITEBYTECODE=1 .venv/bin/python
+-m unittest tests/host/test_record_sample.py tests/host/test_papercolor_display.py
+tests/host/test_papercolor_sleep.py tests/host/test_papercolor_sd.py
+tests/host/test_m5pm1.py tests/host/test_rx8130.py`, exit 0.
+Ruff format/check passed on the three new Python files. Scoped
+`ty check --extra-search-path romfs/lib --extra-search-path romfs
+--extra-search-path upstream/micropython/micropython-lib/python-stdlib/unittest
+romfs/record_sample.py tests/bundle.py` passed, exit 0.
+
+Post-upstream board check and `romfs query`, exit **0**, log
+`build/test-results/bundle-20261216-post-upstream/console.log`:
+explicit unique ID matched, native display/SD idle, no `/main.py`,
+original `/boot.py` SHA-256
+`16f5b4bcb120e9a032242b47967e649a0cc577b41939e81ef7d4b4da181bd17f`
+and `/play.py`
+`5ea02e2077769833a77faba92441fff2600d9b389b156f906757f72b58c20d17`
+unchanged. ROMFS0 is 1048576 bytes.
+
+Clean host build B: `mpremote romfs --no-mpy --output
+build/bundle-17.romfs build romfs`, exit **0**, **76074 bytes**, SHA-256
+`07fff8342dc606c7c18855b296eeef2fef827ce744bceee1e3dae082ed830edc`.
+The emitted tree contains source drivers, both examples and source/license
+notices; no host cache or optional GUI/IR modules.
+`record_sample.py` SHA-256
+`9ba0b15e2975f2abfa0980573110db37efe83e2bb7cdb9e36be1466cac55c98d`;
+`SOURCES.txt`
+`846af3f94e9443d097a7bfbadc37001c3cfbb8d112738d06077a8a614a2d1983`.
+
+Explicit ROMFS0 deployment of image B, exit **0**, log
+`build/test-results/bundle-20261216-deploy/console.log`. Independent
+post-soft-reset installed verification, exit **0**, log
+`build/test-results/bundle-20261216-installed/console.log`:
+all 13 packaged drivers imported from `/rom/lib/`, new example from `/rom/`,
+installed example/notice hashes exactly matched the host sources above.
+Actual SHT40 **23.029296 C / 46.92401% RH**; external RTC
+`(2026,12,16,2,23,35,47,0)`, PMIC config `0x17`. No startup application
+was installed; both original writable root hashes remained unchanged.
+This verifies the functional A-to-B ROMFS replacement without firmware flash,
+in addition to the earlier independently qualified speaker/mic/sleep updates.
+
+Physical-readiness form returned **user unavailable**, not approval/readiness
+for an observed button run. The subsequent attempt was explicitly intended
+as **software input only**, not physical qualification:
+from `lib/micropython/tests`, host interpreter above,
+`run-tests.py --trace-output --test-instance port:PORT --jobs 1
+--result-dir ROOT/build/test-results/bundle-20261216-software-input-run1
+--begin ROOT/build/bundle-17-software-input.py ROOT/tests/bundle.py`.
+Exit **1**, structured result **0 passed / 1 failed / 0 skipped**;
+console, JSON and failure files retained in that directory.
+
+Expected: prologue prints `SOFTWARE PRESS INJECTION: not physical-button
+qualification`, queues a software event while native display BUSY/SD mounted,
+and integration completes. Actual: that marker was absent. The native
+44.1 kHz stereo I2S output was allocated while display BUSY/SD mounted,
+muted and released, but a later event saved after BUSY ended:
+`sample saved; panel BUSY at button event: False`. Event provenance was not
+established, so it is counted as neither successful software injection nor
+physical-button proof. The test rejected the timing and ran its cleanup.
+Traceback:
+
+```text
+File "/lib/unittest.py", line 359, in run_one
+File "<stdin>", line 103, in test_interactive_sample_with_shared_resources
+File "asyncio/core.py", line 1, in run
+File "asyncio/core.py", line 1, in run_until_complete
+File "asyncio/core.py", line 1, in run_until_complete
+File "<stdin>", line 61, in exercise
+AssertionError: physical B press did not occur during refresh
+Ran 1 tests
+FAILED (failures=1, errors=0)
+```
+
+Physical B during-refresh acceptance remains **unverified**; unavailable
+human readiness must not be replaced with synthetic evidence.
+
+Independent post-failure safe-state probe: exit **0**, log
+`build/test-results/bundle-20261216-after-failure/console.log`;
+native display/SD both closed, GPIO45/46 both 0, PMIC config `0x17`.
+Runner-source inspection established that `--begin` is inserted in the
+**compiled-module import hook** (`test_utils.py`), not ordinary source
+execution; the first command omitted `--via-mpy`. That invocation is retained
+as a failure, not retroactively called a successful software-input test.
+
+Corrected software-only run: same command plus `--via-mpy`, new result
+directory `build/test-results/bundle-20261216-software-input-run2/`,
+exit **0**, console and JSON both **1 passed / 0 failed / 0 skipped**,
+no ignored cases. Pinned compiler
+`MicroPython 52a96d352d; mpy v6.3` was already present, not installed.
+Both explicit software-injection markers appeared. Actual SHT40/RTC CSV
+`2026-12-16T23:38:57,23.04,46.70` was appended while panel BUSY, independently
+read back exactly after display/SD cleanup, then only the dedicated test file
+was removed. Real native I2S TX was opened muted while display BUSY/SD mounted,
+then released with GPIO45 restored and GPIO46 off; no PCM or capture occurred.
+This validates the new application's resource/data path, **not physical input**.
+
+Post-update upstream recipe attempts:
+`just test-upstream PORT bundle-20261216-upstream-run2` (background), then
+`just test-upstream PORT bundle-20261216-upstream-run3` (foreground), both
+exited **1** before opening the board. Outer `*-launcher.log` files were
+empty, but each per-run **console.log** records the actual startup error:
+
+```text
+error: The lockfile at `uv.lock` needs to be updated, but `--locked` was provided.
+hint: To update the lockfile, run `uv lock`.
+```
+
+No `_results.json` and no tests executed in either attempt. `just --version`
+(1.58.0), recipe dry-run/show and an independent `just --command printf`
+probe succeeded. The existing recipes' `uv run --locked` prerequisite is
+unmet in this checkout; neither manifests/lockfile nor dependencies were
+changed to hide it. Subsequent hardware verification uses the already tested
+`.venv/bin/python` directly, not a purported successful recipe run.
+
+Post-update direct upstream run: same explicit interpreter/port/filter as run 1,
+new directory `build/test-results/bundle-20261216-upstream-run4/`,
+exit **0**. Console and JSON agree: **975 passed / 0 failed / 85 skipped**,
+27073 individual testcases, no ignored cases. This time the installed image is
+bundle B; both before/after update regression results are retained.
+
+Final independent hardware check, exit **0**, log
+`build/test-results/bundle-20261216-final/console.log`: display/SD native owners
+closed before/after an independent SD mount/check/unmount; dedicated test log
+absent; GPIO45/46 both 0; PMIC config `0x17`; original alarm
+`80 81 12 04 00`, startup-file hashes and empty retained RTC RAM preserved.
+SHT40 **22.615394 C / 47.482872% RH**, external RTC
+`(2026,12,16,2,23,47,51,0)`. Installed sleep source still has the exact
+previously device-qualified `.16` hash; no fresh deep-sleep run is claimed
+for B. No temporary startup file, firmware flash or PMIC power removal here.
+The software-only prologue is retained with run 2 as `software-input.py`;
+it is never packaged in ROMFS or enabled by the interactive test recipe.
+
+Verified bundle/example components are suitable for an atomic implementation
+commit, but **`.17` must remain blocked, not closed**: owner-coordinated
+physical B during refresh is still missing, and `uv run --locked` recipe
+startup has its separately recorded pre-existing lockfile prerequisite.
+Optional GUI `.23` remains dependent on `.17`; IR and unloaded Grove voltage
+are not promoted to passing coverage.
+
+Final legacy-module lint initially failed on the RGB module's `I001` import
+spacing. Checking the **unchanged HEAD version** through Ruff's stdin mode
+reported the same diagnostic; it predates this task. It is not silently
+called strict-clean or fixed as unrelated behavior. New files remain strict
+Ruff-clean; the legacy check additionally excludes this specific RGB `I001`
+alongside the previously documented `UP031`/`BLE001` baseline.

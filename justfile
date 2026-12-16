@@ -20,11 +20,11 @@ flash port: _firmware-checksum
     esptool --chip esp32s3 --port {{ quote(port) }} --after watchdog-reset write-flash --flash-mode keep --flash-size keep --flash-freq keep 0x0 {{ quote(firmware_dir / "firmware.bin") }}
 
 # Build and replace ROMFS on the selected board with the staged files.
-romfs port="auto":
+romfs port:
     mpremote connect {{ quote(port) }} resume romfs deploy {{ quote(romfs_dir) }}
 
 # Build and replace ROMFS on the selected board with the staged files.
-romfs-py port="auto":
+romfs-py port:
     mpremote connect {{ quote(port) }} resume romfs --no-mpy deploy {{ quote(romfs_dir) }}
 
 # Erase the selected board's entire flash. (destructive operation)
@@ -40,9 +40,14 @@ test-setup port:
     mpremote connect {{ quote(port) }} resume mip install unittest
 
 # Run the default upstream stable suite with board-unsafe cases excluded.
-test-upstream port:
-    mkdir -p {{ quote(results / "upstream") }}
-    cd lib/micropython/tests && uv run --project {{ quote(root) }} --locked python -u run-tests.py --test-instance {{ quote("port:" + port) }} --jobs 1 --result-dir {{ quote(results / "upstream") }} --exclude {{ quote(unsafe_tests) }} 2>&1 | tee {{ quote(results / "upstream/console.log") }}
+test-upstream port run="upstream":
+    mkdir -p {{ quote(results / run) }}
+    cd lib/micropython/tests && uv run --project {{ quote(root) }} --locked python -u run-tests.py --test-instance {{ quote("port:" + port) }} --jobs 1 --result-dir {{ quote(results / run) }} --exclude {{ quote(unsafe_tests) }} 2>&1 | tee {{ quote(results / run / "console.log") }}
+
+# Approved SD/display/audio lifecycle test; press B during refresh. Never deploys.
+test-bundle port run:
+    mkdir -p {{ quote(results / run) }}
+    cd lib/micropython/tests && uv run --project {{ quote(root) }} --locked python -u run-tests.py --trace-output --test-instance {{ quote("port:" + port) }} --jobs 1 --result-dir {{ quote(results / run) }} {{ quote(root / "tests/bundle.py") }} 2>&1 | tee {{ quote(results / run / "console.log") }}
 
 # Run board-specific hardware integration checks; no output rails are enabled.
 test-board port:
