@@ -160,9 +160,43 @@ created by the wrapper. The PMIC setting controls Grove 5 V output direction;
 the ESP GPIO4/5 logic remains 3.3 V only. A 5 V power pin does not permit 5 V
 logic on ESP32 GPIOs. Accessory-specific drivers are outside this scope.
 
-## USB and Wi-Fi
+## USB, Wi-Fi and BLE
 
 These use the ESP32-S3 firmware's USB/network support, not new Python chip
 drivers. Follow the [vendor flashing tutorial](https://docs.m5stack.com/en/uiflow2/papercolor/program)
 and [ESP32 MicroPython documentation](https://docs.micropython.org/en/latest/esp32/quickref.html).
-No connected device was accessed or flashed during this research.
+The [PaperColor bootloader-transition fix](../research/usb-bootloader-flashing-bug.md)
+has separate repeat-flashing evidence; radio qualification does not replace
+that fix or require reflashing.
+
+All radio use is opt-in. The credential-free
+[Wi-Fi/USB fixture](../../tests/wifi_usb.py) exposes
+`run(ssid, password, challenge)` with runtime inputs, never a saved network
+configuration. On an approved idle board it connects with a 20-second
+deadline, verifies DHCP/DNS and real ROMFS peripheral operations, returns a
+USB challenge digest, then disconnects/disables its interface. It refuses to
+replace an already active Wi-Fi owner. Do not put credentials in checked-in
+examples, shell arguments or logs.
+
+BLE uses native `bluetooth`, without an extra chip driver or mandatory aioble
+dependency. With explicit approval for both boards, run the pinned upstream
+examples/tests, replacing both ports with the selected identities:
+
+```sh
+cd lib/micropython/tests
+python3 run-multitests.py --permutations 1 \
+  --test-instance port:PAPERCOLOR_PORT \
+  --test-instance port:APPROVED_PEER_PORT \
+  --result-dir /path/to/unique-results \
+  multi_bluetooth/ble_gap_connect.py \
+  multi_bluetooth/ble_gatt_data_transfer.py
+```
+
+These are two-board examples, not ordinary single-board tests. They exchange
+the exact peer address through the host runner, advertise/connect only the
+test peers, transfer known GATT writes/notifications and disable BLE on exit.
+Never substitute discovery of arbitrary nearby equipment. Serialize these
+multi-tests after all single-board workers.
+The [hardware report](../firmware/testing.md#usbwi-fible-qualification-2026-12-16)
+records passing direct-address BLE exchanges and USB/Wi-Fi/peripheral checks;
+it does not claim simultaneous Wi-Fi/GATT throughput.

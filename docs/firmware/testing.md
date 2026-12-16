@@ -1270,3 +1270,94 @@ Those are not suppressed, replaced by fabricated stubs or counted as passes.
 Whole-profile `.23` still requires its remaining integration cycles and actual
 human visual/button observations. User availability for those observations is
 now confirmed, but availability is not advance verification.
+
+### USB/Wi-Fi/BLE qualification, 2026-12-16
+
+Task `m5paco-b5l.15`. User approved the second attached ESP32-S3 as a dedicated
+BLE peer; existing approved Wi-Fi credentials remain runtime-only and are not
+reproduced here. Both boards initially reported BLE inactive; PaperColor Wi-Fi
+was inactive and its display/SD clients closed.
+
+| Board | USB serial / physical path | Runtime |
+| --- | --- | --- |
+| PaperColor | `441bf6c1333c0000`, USB0:2 | `M5STACK_PAPERCOLOR`, MicroPython1.30.0-preview; native image `4570bcd3…` documented above |
+| Approved ESP32-S3 peer | `f412fa813b8c0000`, USB0:1 | `ESP32_GENERIC_S3`, MicroPython1.30.0-preview; existing firmware, not rebuilt/flashed |
+
+| Check | Result |
+| --- | --- |
+| Direct-address BLE connect/disconnect | Passed |
+| Bidirectional fixed-payload GATT | Passed |
+| Approved Wi-Fi functional exchange/cleanup | Passed: DHCP, DNS and explicit disconnect/disable |
+| USB REPL with ROMFS/peripheral workload | Passed: host-verified 1,024-byte challenge during connected sensor/RTC/display work |
+
+#### BLE run 1
+
+No single-board workers were active. The pinned checkout's multi-test runner
+executed these two tests sequentially, with exactly two explicit board roles:
+
+```sh
+cd lib/micropython/tests
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-multitests.py \
+  --trace-output --permutations 1 \
+  --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:1:1.0 \
+  --result-dir /home/jos/mypython/m5-paper-color/build/test-results/usb-radio-20261216-ble-run1 \
+  multi_bluetooth/ble_gap_connect.py \
+  multi_bluetooth/ble_gatt_data_transfer.py
+```
+
+Exit 0: two passed, zero failed/skipped/ignored; console and `_results.json`
+agree. PaperColor was peripheral, approved generic board central. Peers used
+the exact address relayed over the host runner; no radio scan or unrelated
+connection was needed. GAP verified disconnect initiated from both ends.
+GATT verified `central0central1central2central3`, four `message0`-`message3`
+notifications, completion `OK` and disconnect. Both fixtures disable BLE in
+`finally`. USB carried live test-control/event exchanges throughout.
+This proves functional BLE traffic, not merely module/identity availability.
+
+#### Wi-Fi / USB run 1
+
+The explicit fixture `tests/wifi_usb.py` passed Ruff and scoped ty, then ran
+only on the approved PaperColor using the installed client's existing command:
+
+```sh
+mpremote connect /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  run /dev/stdin
+```
+
+A host Python process read the already approved values from local Beads into
+RAM, appended a runtime `run(ssid, password, challenge)` call to the
+credential-free fixture source, and supplied it on the child's stdin.
+Credentials were never put in source files or process arguments. Both values
+were redacted from captured output before writing
+`build/test-results/usb-radio-20261216-wifi-run1/console.log`.
+The original credential comment is not reproduced here.
+
+Exit 0. This is a direct-mpremote, runtime-parameterized assertion fixture,
+as supported by the checkout test README; it produces no `_results.json`.
+No replacement test runner or additional package was installed.
+Expected/actual markers:
+
+```text
+approved Wi-Fi DHCP and DNS exchange passed
+ROMFS sensor/RTC and native display SPI work while Wi-Fi connected
+USB_CHALLENGE_SHA256 785b0751fc2c53dc14a4ce3d800e69ef9ce1009eb327ccf458afe09c242c26c9
+Wi-Fi and USB checks passed; radio disabled
+```
+
+The host sent the actual 1,024-byte challenge as runtime input and independently
+verified the returned SHA-256 with CPython hashlib. The device connected only
+to the approved AP, obtained DHCP configuration and resolved `example.com`;
+no Wi-Fi scan or unrelated peer connection was performed. While connected,
+real SHT40/RX8130 reads and a native 120,000-byte display SPI upload succeeded.
+No physical panel refresh is claimed for this fixture. It closed the display,
+disconnected Wi-Fi and asserted the interface inactive/disconnected.
+Both BLE fixtures and the Wi-Fi fixture restore their owned radio resources;
+simultaneous Wi-Fi/GATT throughput is not a claim of this qualification.
+
+Fixture SHA-256:
+`9c327f222c16f24be8e40c153eca27b87e1e44b488369bf2d2e46d5fe0f22fea`.
+The pinned ESP32 WLAN implementation explicitly selects `WIFI_STORAGE_RAM`,
+not persistent credential storage. Final resume-only probes confirmed
+PaperColor BLE/Wi-Fi inactive, display/SD closed, and peer BLE inactive.
+Both serial ports were released. No firmware or ROMFS update was needed.
