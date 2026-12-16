@@ -426,7 +426,13 @@ do reach that lookup. The
 still requires catalog membership first. These four isolated probes used fake
 board/catalog/firmware collaborators, not the full CLI or a connected device.
 They establish the lookup-order defect, not successful flashing with either
-version. An upstream fix remains outstanding in Beads `m5paco-avh`.
+version. A source fix is proposed in
+[Josverl/mpflash#131](https://github.com/Josverl/mpflash/pull/131): explicit
+custom-board port/CPU metadata bypasses the catalog rejection, and the CLI
+forwards both `--custom` and `--cpu` to manual tasks. Host CLI/worklist/ESP
+backend tests passed (98 passed, 7 skipped); these tests mock device writes.
+The installed mpflash release was not replaced. Continue using the verified
+direct-esptool workflow below unless running the corrected mpflash source.
 
 Only the merged `firmware.bin` belongs at `0x0`. The `keep` flash options
 preserve the image headers. The flash recipe does not erase the filesystem.
