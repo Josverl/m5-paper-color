@@ -82,9 +82,10 @@ The first spike must settle:
 - VM/GC roots for native buffers and callbacks, DMA-capable allocation where
   required, and explicit cleanup and errors. Vendor `void` operations and ignored
   timeout results must not become success-shaped Python calls.
-- Cooperative operation during **initialization, reset, conversion, upload,
-  refresh and shutdown**. `task_delay` in C yields an RTOS task, not MicroPython
-  `asyncio`. Do not hide a 40-second BUSY wait behind a Python `async def`.
+- Keep long refresh BUSY/completion waits cooperative. `task_delay` in C yields
+  an RTOS task, not MicroPython `asyncio`; do not hide a 40-second BUSY wait
+  behind a Python `async def`. Measure initialization, reset, conversion, upload
+  and shutdown latency; synchronous native steps are acceptable for the baseline.
 
 Use the vendor-style full refresh as the initial safe policy. The inspected
 M5GFX implementation has a windowed transfer path, but explicitly notes that its
@@ -250,9 +251,12 @@ must remain explicitly experimental.
 
 Future acceptance includes at least three full refresh/sleep/reset cycles, all
 six colors, nibble/byte order, orientation and clipped/odd rectangles. Target
-zero extra physical refreshes during 60 unchanged seconds, at most one latest
-pending image during BUSY, and an `asyncio` heartbeat maximum gap of **100 ms**
-through all driver phases. These are targets, not measurements. Exercise
+zero extra physical refreshes during 60 unchanged seconds and at most one latest
+pending image during BUSY. The earlier **100 ms** maximum `asyncio` heartbeat
+gap is **not a baseline acceptance gate**. Responsiveness optimisation is deferred
+to `m5paco-b5l.27`, after `.11`, and any latency budget must follow demonstrated
+application needs. The measured 394 ms synchronous conversion/upload is acceptable
+for baseline bring-up. Exercise
 allocation failure, BUSY timeout, cancellation, SD coexistence, button handling,
 safe sleep and absence of optional dependencies.
 

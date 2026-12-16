@@ -50,8 +50,11 @@ option. It covers native buffer ownership, cooperative refresh, build options
 and the dependency-linked Beads plan; u8g2 is conditional on measured RAM need.
 The [native hardware proof](../firmware/build.md#hardware-qualification-2026-12-16)
 now verifies all six colors and three full refresh/reset cycles. It is not a
-production display API: conversion/upload still blocks the VM for 394 ms.
-Framework adapters and the cooperative backend remain unimplemented.
+production display API: it only draws a fixed proof pattern. The measured
+394 ms synchronous conversion/upload is acceptable for baseline bring-up;
+responsiveness optimisation is deferred to `m5paco-b5l.27`. Framework adapters
+and the general backend API remain unimplemented; long BUSY waits must still
+allow cooperative polling.
 
 Memory calculations, not measured allocations:
 

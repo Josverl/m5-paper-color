@@ -240,9 +240,10 @@ Each refresh completed in 15,046-15,168 ms, with a maximum BUSY polling gap
 of 20 ms. The display rail remained enabled throughout each refresh.
 
 Measured initialization was 55-57 ms; drawing/conversion/upload blocked the VM
-for **394 ms**, so this proof **does not meet** the production 100 ms heartbeat
-target. Init/reset and ignored vendor wait results also need split-phase
-handling in `.11`. A failed earlier attempt left the rail on after timeout;
+for **394 ms**. This is acceptable for baseline bring-up: the user deferred the
+earlier 100 ms heartbeat target to optional responsiveness optimisation in
+`m5paco-b5l.27`. Long refresh BUSY waits must still be cooperative, and `.11`
+must surface ignored vendor timeout results. A failed earlier attempt left the rail on after timeout;
 the test raises `OSError(116)` at 45 seconds rather than removing power.
 Allocation/transfer fault injection and actual SD/display overlap remain open.
 
@@ -274,9 +275,11 @@ mpremote connect /dev/ttyACM0 run tests/ed2208_proof.py
 ```
 
 For `.11`, keep a rooted buffer-protocol source or a native immutable snapshot
-until upload completes. Separate bounded init/reset, conversion/upload,
-refresh-start, BUSY/completion and sleep/close, with explicit timeout and
-allocation/transfer errors. Do not equate this fixed-pattern proof or
+until upload completes. Keep init/reset, conversion/upload and sleep/close
+bounded and measured, and refresh-start separate from cooperative BUSY/completion
+polling, with explicit timeout and allocation/transfer errors. Short synchronous
+native phases do not need chunking to satisfy an arbitrary latency target.
+Do not equate this fixed-pattern proof or
 compilation with that production contract.
 
 `make firmware` initially stopped because unrelated `pyproject.toml` changes
