@@ -61,3 +61,45 @@ Begin with low-volume playback, then capture with the amplifier disabled.
 Verify sample rate, word width, channel selection, clock ratios, and shutdown
 ordering. Test shared-clock playback/capture only after each direction works
 alone. DMA/I2S and codec register control are separate responsibilities.
+
+## Qualified explicit playback
+
+[papercolor_audio](../../romfs/lib/papercolor_audio.py) provides a small
+`Speaker`, using the existing shared internal bus and native `machine.I2S`.
+Importing it does not configure GPIOs, power, clocks or a codec. It does not
+import the unsafe generic candidate or its GPIO9/PWM setup.
+
+```python
+import papercolor
+from papercolor_audio import Speaker
+
+speaker = Speaker(papercolor.i2c())
+try:
+    speaker.open()
+    speaker.write(pcm)  # Little-endian signed-16 stereo, 44,100 frames/second.
+finally:
+    speaker.close()
+```
+
+`pcm` may be a byte buffer or native signed-16 array containing complete stereo
+frames. The blocking write returns its byte count and waits for the configured
+DMA tail before muting the amplifier. Keep PCM amplitudes low for first use.
+Configuration uses GPIO40 BCLK, 41 WS, 38 data, 42 MCLK, I2S0, 16-bit stereo
+at 44.1 kHz. The ES8311 uses the exact-board BCLK-source/multiplier sequence,
+explicit 16-bit serial input, and conservative **-16 dB** DAC gain instead of
+the vendor callback's +16 dB. No native firmware extension was necessary.
+
+`audio_power` is the one shared GPIO45 lease manager. Cooperating audio users
+must use that same manager; the last release restores the original rail level.
+Do not create independent managers or mix unmanaged audio/I2S code with it.
+Clock ownership is exclusive: a second audio stream is rejected before it
+can replace the first. The amplifier stays muted at startup, between writes,
+on close and on errors; codec/I2S failures are surfaced after cleanup.
+The driver never drives Button B / GPIO9.
+
+The [hardware report](../firmware/testing.md#es8311-speaker-qualification-2026-12-16)
+records three passing device cases, physical Button B events, hardware
+readbacks, failure/interruption cleanup and actual confirmation of the
+1.5-second low/high tones. Shorter/softer tones were not listening-qualified;
+runtime configuration is not an external clock measurement. ES7210 capture
+and simultaneous playback/capture remain separate work.

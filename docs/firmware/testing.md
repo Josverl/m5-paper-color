@@ -1361,3 +1361,142 @@ The pinned ESP32 WLAN implementation explicitly selects `WIFI_STORAGE_RAM`,
 not persistent credential storage. Final resume-only probes confirmed
 PaperColor BLE/Wi-Fi inactive, display/SD closed, and peer BLE inactive.
 Both serial ports were released. No firmware or ROMFS update was needed.
+
+### ES8311 speaker qualification, 2026-12-16
+
+Task `m5paco-b5l.13` was claimed only after `.15` was verified/committed/closed.
+Existing owner approval covers known tones no longer than 2 seconds each,
+starting conservatively and no more than 5% digital amplitude, muted
+startup/shutdown, no headphones, and audio codec/I2S/shared-rail control.
+Actual listening and Button B observations are still required, not implied by
+that approval.
+
+On the unchanged native-only baseline firmware/ROMFS described above, a
+resume-only identity assertion matched PaperColor `441bf6c1333c`.
+Read-only `Pin(45).value()` / `Pin(46).value()` returned **0 / 0** (exit 0).
+No codec write, power enable, I2S setup or speaker output occurred in this
+preflight. Speaker implementation/functional acceptance remain pending.
+
+Host preparation: the initial focused Ruff invocation failed on import
+ordering, legacy percent formatting and aggregate-cleanup broad-catch lint
+rules; ty was not reached. After correction, ty identified five nullable
+resource accesses. Explicit internal ownership assertions now guard those
+invariants. Final `ruff format`, `ruff check`, and
+`ty check --extra-search-path romfs/lib --extra-search-path
+upstream/micropython/micropython-lib/python-stdlib/unittest
+romfs/lib/papercolor_audio.py tests/speaker.py` all passed.
+Cleanup intentionally collects all resource failures and raises the combined
+result; its scoped Ruff exception does not suppress errors or typing.
+The existing MicroPython unittest device runner is retained, not MPFlash's
+host-only pytest conventions.
+
+Built `build/speaker.romfs` with
+`mpremote romfs --no-mpy --output build/speaker.romfs build romfs`:
+**61,420 bytes**, SHA-256
+`7cdcdfd9ac76998eca9c99f06ac9923ec4b8b5f426eb04eb7c5408bf1ae59253`.
+The explicit target `resume romfs query` succeeded: partition **0**, **1 MiB**,
+existing valid baseline image (reported payload size 55,336 bytes).
+The new source-only image fits and includes no optional GUI dependencies;
+firmware rebuild/reflash is unnecessary. The prior baseline image is retained
+on the host for restoration.
+
+Deployment to the approved PaperColor's ROMFS partition 0 completed (exit 0).
+The following ordinary `mpremote ... exec` deliberately soft-reset the idle
+VM, reasserted the unique ID, imported `papercolor_audio` from the deployed
+image, and verified GPIO45/GPIO46 remained **0 / 0**. Runtime still reports
+`M5STACK_PAPERCOLOR`, MicroPython 1.30.0-preview; no firmware write occurred.
+Thus import has no audio power/amp side effect. Audible playback and physical
+Button B acceptance have not yet run.
+
+#### Speaker run 1 — automated pass, listening incomplete
+
+```sh
+cd lib/micropython/tests
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-tests.py \
+  --trace-output --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --jobs 1 \
+  --result-dir /home/jos/mypython/m5-paper-color/build/test-results/speaker-20261216-run1 \
+  /home/jos/mypython/m5-paper-color/tests/speaker.py
+```
+
+Exit **0**, console and `_results.json` agree: **3 individual cases passed**,
+no failures/ignored tests. Driver SHA-256
+`b496be00993a61b25aab930fc64367ec489c0b35a2b50c25fb2b4b8ad81e1f98`;
+fixture SHA-256
+`75544e9ca2e2e5e5db0ccc911b910cbda0f77218fcaa715e97f2367116185ec7`.
+Artifacts: `build/test-results/speaker-20261216-run1/`.
+
+Native runtime repr reports I2S0, BCLK40, WS41, DOUT38, MCLK42, TX,
+16-bit stereo, 44,100 Hz and 4,096-byte DMA buffer.
+Actual ES8311 readback matched `01=B5`, `02=18`, `09=0C`, `32=9F`.
+The source-configured clocks are WS=44.1 kHz, BCLK=32×WS=1.4112 MHz and
+MCLK=256×WS=11.2896 MHz; no external logic-analyzer measurement is claimed.
+The codec takes BCLK as its clock source with the exact-board multiplier.
+Explicit SDPIN16 configuration and -16 dB DAC gain intentionally differ from
+the vendor callback's omitted word-width write and +16 dB gain.
+
+Two 300 ms PCM writes (441 Hz at 1%, 882 Hz at 2.5%) completed/drained in
+**312 / 314 ms**. Shared-rail retention, competing clock-owner rejection,
+injected codec-start failure, and KeyboardInterrupt during an actual allocated
+I2S session all passed, with amplifier mute and power restoration.
+The user physically pressed/released B; the test captured **PRESS / RELEASE**
+while audio clocks were open and then closed everything successfully.
+
+**Listening did not pass:** the user reported **"one, very very soft"**.
+Do not treat the automated PCM transfer result as two audible tones.
+Keep the task in progress and repeat clearer bounded tones within the existing
+5% / 2-second-per-tone approval; no permission expansion is needed.
+
+#### Speaker run 2 — automated pass, listening still incomplete
+
+Repeated the same runner command/selected board into the separate result
+directory `build/test-results/speaker-20261216-run2`, with fixture SHA-256
+`0d27b46c44e25be6e5615c56fb65cee0562f3e8336fc51d7f32c50622e3f26b5`.
+Driver/firmware/ROMFS were unchanged. Ruff/format/scoped ty passed before
+execution. The fixture preallocates its larger PCM array and plays
+**441 Hz / 4% / 600 ms**, then **882 Hz / 5% / 600 ms**, with a one-second gap.
+No gain increase or approval expansion occurred.
+
+Exit **0**, console and `_results.json`: **3 cases passed**, no failed/ignored
+tests. PCM transfer/drain elapsed **612 / 615 ms**; codec readbacks, cleanup,
+ownership and physical B **PRESS / RELEASE** passed again.
+However, the user again reported **"Only one tone"**. Listening acceptance
+remains incomplete despite the automated pass; no task closure or success
+claim. Clarify observation/timing before changing clock/gain behavior.
+
+The user clarified they were listening before playback and heard only one
+short tone, then requested longer tones. The next fixture uses **1.5 seconds
+per tone**, still within the existing 2-second bound, with unchanged 4% / 5%
+PCM amplitude and -16 dB DAC gain. This is not a driver/clock fix or a passed
+listening result.
+
+#### Speaker run 3 — longer tones confirmed
+
+Same exact runner/board/selection, separate
+`build/test-results/speaker-20261216-run3`; fixture SHA-256
+`642e27c21214e719f2942440f0d43e264253ffe04e38676afc2950caa9b337c6`.
+Ruff/format/scoped ty passed before execution. Driver/firmware/ROMFS remained
+unchanged. Exact-board register reference:
+M5Unified `fb20bf98cf73416bf15e004cd4b2237972900f7d` (clean checkout).
+
+Exit **0**, console and `_results.json`: **3 cases passed**, no failed/ignored
+tests. The 1.5-second 441/882 Hz writes completed/drained in **1,515 / 1,513 ms**.
+The user confirmed **"low tone, pause, hogher tone"** and physically
+pressed/released B; both B events were captured again. This qualifies the
+requested longer known playback at the approved quiet levels, not the
+previously unconfirmed shorter/softer notes.
+
+| Speaker acceptance | Result |
+| --- | --- |
+| Explicit native I2S / codec setup | Passed; runtime configuration and hardware register readbacks |
+| Known quiet playback | Passed for two 1.5-second low/high tones, actual user confirmation |
+| Button B while audio clocks open | Passed; actual PRESS and RELEASE |
+| Shared rail / exclusive clocks | Passed; no cutoff of a second power lease, competing clock claim rejected |
+| Start failure / interrupted write | Passed; amp muted, real I2S released, original power restored |
+| Subsecond listening / external clock measurement | Not qualified; retain run 1/2 observations, no logic-analyzer claim |
+
+Final resume-only probe (exit 0) confirmed GPIO45/GPIO46 **0 / 0**, no shared
+audio power leases or clock owner, and the installed
+`/rom/lib/papercolor_audio.py` SHA-256 exactly matched the tested driver.
+Serial port released; final focused Ruff/format/scoped ty and
+`git diff --check` all passed. The verified source-only ROMFS remains installed.
