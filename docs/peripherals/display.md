@@ -53,7 +53,7 @@ verified all six colors and three full refresh/reset cycles with a fixed pattern
 The [general native backend](../firmware/build.md#native-ed2208-backend) now
 supports application-supplied frames, all four rotations and cooperative long
 BUSY waits. The packed drawing bridge below is also hardware-qualified;
-optional framework adapters remain separate work. Responsiveness optimisation
+optional framework adapters are deployed separately. Responsiveness optimisation
 is deferred to `m5paco-b5l.27`.
 
 Memory calculations, not measured allocations:
@@ -173,6 +173,21 @@ Deploy it and the library through ROMFS, independently of firmware flashing.
 See the [hardware results](../firmware/testing.md#packed-framebuffer-bridge-qualification-2026-12-16)
 for real clipping/blitting, coalescing, unchanged-content, cancellation,
 memory and visual checks.
+
+### Native RGB565 tile conversion
+
+`ed2208_native.blit_rgb565(destination, width, x, y, tile_width, tile_height, source)`
+copies a tightly packed, little-endian RGB565 rectangle into the packed
+Canvas buffer. The destination must be writable and exactly 120,000 bytes;
+logical width is 400 or 600. Tile dimensions are positive and at most 600,
+and source length must be exactly `tile_width * tile_height * 2`.
+
+The allocation-free C helper clips at all four edges, maps each pixel to the
+nearest nominal six-color RGB value and preserves the neighboring nibble of
+odd boundaries. It rejects overlapping buffers and invalid layouts before
+writing. Source storage can be reused immediately after return. It neither
+accesses SPI nor starts a refresh; call `Canvas.show()` separately.
+The helper is present in native-only firmware too, without an LVGL dependency.
 
 ## Device acceptance points
 

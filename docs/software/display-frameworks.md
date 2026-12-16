@@ -1,9 +1,9 @@
 # Optional display frameworks
 
 Research: **2026-12-16**, updated after native backend and packed bridge
-qualification. Optional framework sections remain a source-based design, not
-a claim of framework compatibility. Beads holds implementation tasks and
-their acceptance evidence.
+qualification. Native drawing and nano-gui have device evidence; LVGL remains
+experimental with its results and outstanding checks recorded below.
+Beads holds implementation tasks and their acceptance evidence.
 
 ## Recommendation
 
@@ -36,7 +36,8 @@ an animated interactive GUI.
 
 ## Evidence and candidate revisions
 
-These are inspected snapshots, not dependency additions or validated build pins.
+These inspected snapshots underpin the selected pins; candidate rows do not
+imply adoption or qualification.
 
 | Component | Source evidence | Consequence |
 | --- | --- | --- |
@@ -161,10 +162,10 @@ Build the selected source-only ROMFS image without USB access:
 
 ```sh
 git submodule update --init lib/micropython-nano-gui
-python3 scripts/build_nano_gui_romfs.py
+python3 scripts/build_gui_romfs.py nano-gui
 ```
 
-The [builder](../../scripts/build_nano_gui_romfs.py) checks the source pin,
+The [builder](../../scripts/build_gui_romfs.py) checks the source pin,
 stages baseline plus profile in an automatically cleaned temporary directory,
 and packages only BoolPalette, colors, Writer/CWriter, nano-gui, Label and
 Meter, preserving the upstream MIT license. The tiny
@@ -253,7 +254,68 @@ This is not currently scheduled as a separate implementation task. Revisit only
 if application-level input plus nano-gui is insufficient and the much slower
 panel interaction is acceptable.
 
-## Optional LVGL adapter: after nano-gui evaluation
+## Optional LVGL adapter (experimental)
+
+[`LVDisplay`](../../profiles/lvgl/lib/papercolor_lvgl.py) implements the pinned
+official LVGL9.3 display/group/keypad API over the shared packed Canvas.
+Its single 48,000-byte RGB565 render tile is copied synchronously by the
+[native converter](../peripherals/display.md#native-rgb565-tile-conversion).
+Only the last tile completes a composition. Every callback acknowledges
+buffer reuse exactly once, including errors; errors are retained and raised
+by the application, not treated as physical refresh completion.
+
+Build firmware and ROMFS independently:
+
+```sh
+python3 scripts/build_firmware.py --profile lvgl 4
+python3 scripts/build_gui_romfs.py lvgl
+```
+
+Install the exact optional firmware using the approved device-flashing
+procedure. On that selected, idle board, deploy the separate ROMFS image:
+
+```sh
+mpremote connect PORT resume romfs --partition 0 deploy build/lvgl.romfs
+mpremote connect PORT soft-reset exec "import asyncio, lvgl_demo; asyncio.run(lvgl_demo.main())"
+```
+
+The source-only ROMFS is 63,766 bytes and includes no nano-gui files.
+[`lvgl_demo.main(rotation=1)`](../../profiles/lvgl/lvgl_demo.py) composes
+SHT40/RTC text, a humidity bar, two focusable buttons and six swatches.
+Animations are disabled. A/B map to previous/next and C to enter through the
+existing Buttons queues; no second IRQ/input owner or touch driver is added.
+
+Call `tick()` on the VM thread to process LVGL timers/input. It returns whether
+input changed, but never starts a panel waveform. `commit()` forces complete
+dirty-tile rendering and calls the shared Canvas commit. `await wait()` drains
+physical active/latest images; unchanged commits do not refresh. Drawing and
+callbacks remain on the VM thread while the native waveform runs.
+
+The bridge owns its Canvas/backend. Injected Buttons remain caller-owned.
+`close()` refuses physical BUSY before deleting GUI or owned input resources;
+it does not deinitialize another client's global LVGL runtime. Cancel and
+await the application task so its cleanup can drain the raw Canvas even after
+a stored GUI error. A timeout is never permission to cut panel power.
+
+The optional firmware clears the binding's heap roots/initialization flags
+at each VM start. This is necessary because ESP32 soft reset discards the GC
+heap without clearing those registered flags. It leaves native panel ownership
+and BUSY safeguards unchanged: close clients before resetting.
+
+The [hardware report](../firmware/testing.md#optional-lvgl-flush-adapter-qualification-2026-12-16)
+records composition, clipping, callbacks, keypad selection, concurrent SD,
+coalescing, unchanged-content checks and a discovered soft-reset regression.
+New human visual/physical-button checks remain in whole-profile `.23`.
+Compatible declarations for the pinned native LVGL API are unavailable;
+optional Python `ty check` is not clean. No fake replacement stubs or
+suppression annotations are supplied. Treat this profile as experimental,
+not fully qualified.
+
+Restore the native-only firmware and a separately built baseline ROMFS to
+remove LVGL completely. Neither optional Python profile is copied into baseline
+`romfs`.
+
+### Design constraints
 
 First prove the official external-module build on the current firmware pins in
 a **separate build directory/profile**. Configure only needed widgets/fonts.
@@ -263,8 +325,8 @@ upstream MicroPython. Consider the alternative binding stack only after recordin
 a concrete blocker, with its own build instructions and explicit scope decision.
 
 The [minimal official-binding build](../firmware/build.md#optional-lvgl-build-profile-experimental)
-now fits without repartitioning. It remains experimental: runtime memory,
-GC/event-loop checks and the display adapter are not qualified.
+now fits without repartitioning. Keep build-gate results distinct from
+adapter runtime results and remaining whole-profile qualification.
 
 Start with one partial RGB565 draw buffer and a native retained image:
 

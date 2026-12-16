@@ -15,6 +15,12 @@ void papercolor_enter_bootloader(void);
 
 #define MICROPY_VFS_ROM                     (1)
 
+#if defined(MICROPY_PAPERCOLOR_LVGL)
+// The binding's root pointers and flags otherwise survive a VM soft reset.
+void mp_lv_deinit_gc(void);
+#define MICROPY_PORT_INIT_FUNC              mp_lv_deinit_gc()
+#endif
+
 #define MICROPY_HW_I2C0_SCL                 (2)
 #define MICROPY_HW_I2C0_SDA                 (3)
 #define MICROPY_HW_I2C1_SCL                 (5)

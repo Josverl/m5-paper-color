@@ -14,6 +14,7 @@ mp_obj_t ed2208_proof_busy(void);
 mp_obj_t ed2208_is_open(void);
 mp_obj_t ed2208_init(void);
 mp_obj_t ed2208_upload(size_t n_args, const mp_obj_t* args);
+mp_obj_t ed2208_blit_rgb565(size_t n_args, const mp_obj_t* args);
 mp_obj_t ed2208_refresh_start(void);
 mp_obj_t ed2208_busy(void);
 mp_obj_t ed2208_sleep(void);

@@ -7,6 +7,7 @@ set(M5GFX_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../upstream/m5stack/M5GFX")
 target_sources(usermod_ed2208_native INTERFACE
     ${CMAKE_CURRENT_LIST_DIR}/ed2208_native.cpp
     ${CMAKE_CURRENT_LIST_DIR}/ed2208module.c
+    ${CMAKE_CURRENT_LIST_DIR}/rgb565.c
     ${CMAKE_CURRENT_LIST_DIR}/shared_spi.cpp
     ${CMAKE_CURRENT_LIST_DIR}/lgfx_panel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/lgfx_spi.cpp

@@ -353,8 +353,9 @@ manifest, or introducing a GUI dependency in the normal build. The
 [configuration](../../boards/M5STACK_PAPERCOLOR/lvgl/lv_conf.h) selects RGB565,
 the MicroPython allocator, no LVGL worker OS, label/button/bar widgets, the
 simple theme and Montserrat 14. It adds no panel or input driver, Python event
-loop, frozen GUI package, or ROMFS content. Native ED2208 bring-up and the
-framebuffer/flush adapter remain separate tasks.
+loop, frozen GUI package, or ROMFS content. The
+[flush/input adapter](../software/display-frameworks.md#optional-lvgl-adapter-experimental)
+is supplied separately in the opt-in LVGL ROMFS profile.
 
 The optional source pins are:
 
@@ -364,7 +365,7 @@ The optional source pins are:
 | Its LVGL submodule, 9.3.0 | `c033a98afddd65aaafeebea625382a94020fe4a7` |
 | Its pycparser submodule | `3cf6bf5eb16f5eadd4a058e41596145c407a79ad` |
 
-Two integration details need local handling; neither dependency is patched:
+Three integration details need local handling; neither dependency is patched:
 
 - The generator calls the removed `mp_obj_int_to_bytes_impl` API. A small
   [compatibility header](../../boards/M5STACK_PAPERCOLOR/lvgl/mp_int_compat.h),
@@ -374,6 +375,10 @@ Two integration details need local handling; neither dependency is patched:
   forcing regeneration. Our entry point invalidates that exact generated file
   and marks it generated in both IDF compilation scopes. A forced reconfigure
   and rebuild were tested, not just the first successful compilation.
+- ESP32 soft reset discards the GC heap without clearing the binding's
+  registered initialization flags. The optional board variant enables a
+  VM-start hook calling `mp_lv_deinit_gc()` before user Python starts.
+  This resets only LVGL roots/flags, not native panel power or ownership.
 
 Start with a working native build as above, then initialize only the optional
 sources:
@@ -396,7 +401,7 @@ It removes MicroPython's generated QSTR/module/root-pointer caches before
 each build so removed C or frozen modules cannot leave stale registrations.
 Builds do not access USB or install firmware.
 
-#### Verified build and runtime comparison
+#### Initial build-gate comparison
 
 Both 2026-12-16 profiles use the pinned MicroPython/M5GFX/IDF sources and the
 same partition table:
@@ -441,6 +446,22 @@ rejecting `import lvgl`.
 
 This proves the build/import/runtime gate, not the ED2208 LVGL flush adapter or
 hardware display refresh.
+
+#### Flush/input integration
+
+The later `.22` implementation adds the allocation-free native RGB565 tile
+converter in both firmware profiles, explicit LVGL row alignment of one byte,
+and the variant-only VM-start root reset. It retains the same source pins and
+partition table. Build with `python3 scripts/build_firmware.py --profile lvgl 4`;
+build/deploy the optional Python application independently using
+`python3 scripts/build_gui_romfs.py lvgl`.
+
+Current build hashes, sizes, physical rendering results and preserved failed
+soft-reset evidence are in the authoritative
+[adapter report](testing.md#optional-lvgl-flush-adapter-qualification-2026-12-16).
+The older comparison above is historical build-gate evidence, not the identity
+of these newer images. Optional Python typing and whole-profile human checks
+remain outstanding; compilation alone does not close those gates.
 
 ## Updating the pinned source
 

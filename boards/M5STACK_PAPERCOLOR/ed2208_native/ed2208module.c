@@ -9,6 +9,7 @@ static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_proof_busy_obj, ed2208_proof_busy);
 static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_is_open_obj, ed2208_is_open);
 static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_init_obj, ed2208_init);
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(ed2208_upload_obj, 1, 2, ed2208_upload);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(ed2208_blit_rgb565_obj, 7, 7, ed2208_blit_rgb565);
 static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_refresh_start_obj, ed2208_refresh_start);
 static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_busy_obj, ed2208_busy);
 static MP_DEFINE_CONST_FUN_OBJ_0(ed2208_sleep_obj, ed2208_sleep);
@@ -26,6 +27,7 @@ static const mp_rom_map_elem_t ed2208_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_is_open), MP_ROM_PTR(&ed2208_is_open_obj) },
     { MP_ROM_QSTR(MP_QSTR_init), MP_ROM_PTR(&ed2208_init_obj) },
     { MP_ROM_QSTR(MP_QSTR_upload), MP_ROM_PTR(&ed2208_upload_obj) },
+    { MP_ROM_QSTR(MP_QSTR_blit_rgb565), MP_ROM_PTR(&ed2208_blit_rgb565_obj) },
     { MP_ROM_QSTR(MP_QSTR_refresh_start), MP_ROM_PTR(&ed2208_refresh_start_obj) },
     { MP_ROM_QSTR(MP_QSTR_busy), MP_ROM_PTR(&ed2208_busy_obj) },
     { MP_ROM_QSTR(MP_QSTR_sleep), MP_ROM_PTR(&ed2208_sleep_obj) },

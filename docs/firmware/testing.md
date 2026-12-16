@@ -800,3 +800,259 @@ device was opened and no multi-tests were run. The profile remains explicitly
 experimental pending new visual/physical-button whole-profile checks in `.23`;
 synthetic button events and software pixel comparisons are not substituted for
 those human checks.
+
+### Optional LVGL flush adapter qualification, 2026-12-16
+
+Task `m5paco-b5l.22`; same identified PaperColor. Uses the pinned official
+LVGL9.3 binding/build profile above, adding an allocation-free native
+little-endian RGB565 tile copy into the existing 120,000-byte packed Canvas.
+The source-only frontend profile currently builds to 63,766 bytes.
+Runtime results and unresolved typing/whole-profile checks are separated below.
+
+| Check | Result |
+| --- | --- |
+| Native tile copy build | Final native-only and optional builds passed |
+| Profile Ruff formatting/lint | Passed |
+| Native API stub and shared host builder ty | Passed |
+| Full optional LVGL Python ty | Blocked by absent compatible LVGL binding type declarations |
+| Missing optional backend | Expected ImportError; baseline imports and closed owner preserved |
+| Native tile / physical LVGL dashboard qualification | Run 1 passed; run 2 exposed a soft-reset failure; fixed run 3 passed five cases |
+| Subsequent VM reset / offscreen binding | Run 4 passed all existing fixture assertions |
+| Native-only restoration and framebuffer regression | Two cases passed; optional modules/files absent |
+| Human GUI visual / physical button checks | Unperformed; whole-profile task `.23` |
+
+An initial directory-only ty invocation printed `No python files found` due
+to the repository's configured source selection; that invocation is not
+counted as type-check coverage. Explicit files exposed 35 diagnostics:
+the binding resolves as a namespace without runtime API declarations, plus
+optional lifecycle attributes. Lifecycle accesses were narrowed explicitly.
+No fake LVGL exports, `Any` escapes or checker suppressions were introduced.
+The pinned binding supplies generated C/metadata, not a compatible complete
+`.pyi` surface. Pylance stub-authoring tools are unavailable in this session;
+generic tool search did not expose them. Full optional Python typing remains
+an explicit unresolved verification item, not a passing check.
+
+The shared GUI builder was renamed to `scripts/build_gui_romfs.py`, selecting
+`nano-gui` or `lvgl` explicitly, rather than duplicating staging logic.
+Rebuilding nano-gui through it produced the identical SHA-256
+`710f705b6631a8d548475fee2b51751d5fa90d91c6b981e8a516e1712a379d7d`.
+The historical nano-gui commands above retain the builder's then-current name.
+
+Before any firmware change, mounted only `profiles/lvgl` and attempted its
+adapter import on the native-only firmware. Expected/actual:
+`ImportError: no module named 'lvgl'`. The probe then successfully imported
+`papercolor` and `papercolor_framebuf` and asserted no native owner was open.
+The temporary host mount ended normally; it installed no device files.
+
+#### Optional firmware and device run 1
+
+The final USB-free `python3 scripts/build_firmware.py --profile lvgl 4` build
+used the existing pins/container and explicit tightly packed RGB565 row
+alignment. Merged BIN: **2,385,296 bytes**, SHA-256
+`09f5ed754fa0fdad92924a4185be846bb0cfea6747429733524227909a38492b`.
+Application: **2,319,760 bytes**, SHA-256
+`8d5398c11447cba9445167f57e50da6cadbe34f918a7713ca332e31a43a6f9de`;
+headroom **825,968 bytes**. Partition tables compared byte-identical to the
+qualified native profile.
+
+With both clients confirmed closed, used the already approved exact-device
+esptool workflow (the custom-board mpflash limitation is recorded above):
+
+```sh
+esptool --chip esp32s3 \
+  --port /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --after watchdog-reset write-flash --flash-mode keep \
+  --flash-size keep --flash-freq keep 0x0 \
+  build/M5STACK_PAPERCOLOR-lvgl/firmware.bin
+```
+
+Exactly the selected PaperColor MAC `44:1b:f6:c1:33:3c` was written; esptool
+verified its hash. Ordinary write-flash sector erasure covered only the image
+range `0x00000000..0x00246fff`; no whole-flash erase/format was requested.
+The returning runtime identified `M5STACK_PAPERCOLOR-lvgl`, LVGL9.3 and the new
+native converter. Separately deployed the 63,766-byte `build/lvgl.romfs`
+to the confirmed ROMFS0 and reset.
+
+```sh
+cd lib/micropython/tests
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-tests.py \
+  --trace-output \
+  --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --jobs 1 \
+  --result-dir /home/jos/mypython/m5-paper-color/build/test-results/lvgl-adapter-20261216-run1 \
+  /home/jos/mypython/m5-paper-color/tests/lvgl_adapter.py
+```
+
+Exit 0; one script/three unittest cases passed, zero failures, skips or ignored
+tests. Native tests covered little-endian RGB565, all six indices, both logical
+geometries, negative/right/bottom clipping, odd-pixel neighbor preservation,
+input reuse, overlapping buffers and invalid-length rejection before mutation.
+Callback tests covered non-last/last tiles and exactly one buffer-ready
+acknowledgment even after a copy error; the stored error prevented commit.
+
+Real LVGL used 14 tile flushes per orientation's first/latest update sequence,
+producing only two physical refreshes in 30,650/30,696 ms. Synthetic B/C PRESS
+events traversed the real application queues and LVGL keypad/group callbacks,
+selecting CLOCK. All recorded flush/input callbacks ran on the VM thread.
+An approved new 4,096-byte SD file was written/synced/read and removed during
+physical panel BUSY. No existing file was overwritten or storage formatted.
+After both orientations, **60,053 ms** of repeated unchanged commits produced
+zero additional physical refreshes. Both clients closed safely.
+
+Measured heartbeat maximum gap: **2,099 ms**, including consecutive initial
+composition/commits, input and SD work before yielding; not a phase-isolated
+native latency measurement. GC allocated before/portrait/landscape/closed:
+166,928 / 653,104 / 924,672 / 61,984 bytes. PSRAM free:
+7,804,272 / 6,492,864 / 6,492,864 / 7,803,592 bytes, low-water 6,492,736.
+Main DMA free: 201,844 / 196,820 / 196,820 / 199,396 bytes, low-water 195,428.
+These include LVGL, fixtures and instrumentation; the initial sample follows
+the native unit tests, so their allocator low-water history remains.
+New visual/physical-button human checks are not claimed.
+
+#### Device run 2: failed soft-reset regression
+
+Same optional firmware/ROMFS, source `805e0bc` plus the uncommitted `.22`
+implementation and expanded tests. Extracted the native case into
+`tests/rgb565_tiles.py`; the GUI script now also checks BUSY-close refusal,
+zero-timeout waits, full application cancellation and allocation recovery.
+Ruff passed; explicit native test typing passed. Optional Python typing still
+fails with 30 missing LVGL API declarations; no fabricated stubs were added.
+
+Repeated the run-1 command with result directory
+`build/test-results/lvgl-adapter-20261216-run2` and both explicit files,
+`tests/rgb565_tiles.py tests/lvgl_adapter.py`. Expected five passing cases;
+exit 1, native script passed one case, GUI script ran four with one pass and
+three errors. No skipped/ignored tests. Console, `_results.json` and failure
+`.exp`/`.out` files are retained in that directory.
+
+The callback test passed. The physical integration, application cancellation
+and allocation recovery failed at the same constructor operation:
+
+```text
+tests/lvgl_adapter.py:107 exercise -> TrackedBridge.__init__
+  /rom/lib/papercolor_lvgl.py:31 LVDisplay.__init__
+MemoryError: memory allocation failed, allocating 1008740328 bytes
+
+tests/lvgl_adapter.py:256 cancel_application -> await application
+  /rom/lvgl_demo.py:61 main -> LVDisplay.__init__
+  /rom/lib/papercolor_lvgl.py:31
+MemoryError: memory allocation failed, allocating 1008740328 bytes
+
+tests/lvgl_adapter.py:287 test_allocation_failure_and_recovery -> LVDisplay()
+  /rom/lib/papercolor_lvgl.py:31
+MemoryError: memory allocation failed, allocating 1008740328 bytes
+```
+
+The cancellation test also printed `Task exception wasn't retrieved` for the
+same failed application task. None of these three cases qualifies as a pass.
+An explicit post-run probe observed `native_open False`,
+`lv_initialized True`, LVGL9.3.
+
+Inspection found that ESP32 reinitializes the GC heap on soft reset without
+clearing the binding's registered root pointers/initialization flags.
+`lvgl_mod___init__` consequently skips `lv_init`, leaving pointers into the
+discarded heap. Added a variant-only `MICROPY_PORT_INIT_FUNC` calling the
+binding's own `mp_lv_deinit_gc()` before user Python starts. This clears only
+LVGL VM state, not the native panel singleton or physical BUSY. Rebuild and
+repeat-run verification follow; the failed evidence above is preserved.
+
+#### Device run 3: soft-reset fix and expanded qualification passed
+
+Rebuilt optional firmware with the variant-only VM hook:
+`python3 scripts/build_firmware.py --profile lvgl 4` (exit 0).
+Merged image **2,385,312 bytes**, SHA-256
+`8b42a64f156b6647b4f089e12cc9421f807e65b2a95da70a0e37209473e22ce9`;
+application **2,319,776 bytes**, SHA-256
+`fa953de969e320aa1f6934d09583e74487e193052afb349bafed4a8d26ad74bc`,
+headroom **825,952 bytes**. Partition tables remain identical. With native
+ownership confirmed closed, flashed only the same approved PaperColor using
+the esptool command above; written hash verified, ROMFS unchanged.
+Returning identity was `441bf6c1333c`, `M5STACK_PAPERCOLOR-lvgl`, LVGL9.3,
+with the native converter and `/rom/lib/papercolor_lvgl.py`.
+
+The identity probe deliberately imported/initialized LVGL before the runner
+soft-reset the VM again. Repeated the exact run-2 command, changing only the
+result directory to `build/test-results/lvgl-adapter-20261216-run3`.
+Exit 0: two scripts/five cases passed, no failures, skips or ignored tests;
+console and `_results.json` agree. The former soft-reset failure is resolved,
+not removed from the historical report.
+
+Native tiles and exactly-once callbacks passed. Physical composition again
+used 14 flushes per orientation and only first/latest panel images:
+30,644 ms portrait and 30,691 ms landscape for two refreshes each.
+The approved 4,096-byte new SD-file roundtrip completed during physical BUSY
+and removed only that new file. Unchanged **60,056 ms** caused zero refreshes.
+Active `wait(0)` timed out explicitly and close refused BUSY without deleting
+GUI/input state. The actual complete example cancelled during BUSY, drained
+the waveform and closed safely. Heap exhaustion caused explicit MemoryError;
+after releasing pressure, a new bridge opened/closed successfully without
+leaking native ownership.
+
+Instrumented maximum heartbeat gap **2,068 ms**. GC allocation
+before/portrait/landscape/closed: 47,264 / 654,800 / 925,360 / 62,400 bytes.
+PSRAM free: 8,320,372 / 6,615,736 / 6,615,736 / 7,860,928;
+low-water 6,615,608. Main DMA free:
+201,844 / 196,820 / 196,820 / 199,396; low-water 195,428.
+These are whole-fixture measurements before the later heap-exhaustion case,
+not isolated operation peaks or a new latency gate.
+
+Host checks: Ruff and explicit native declaration/builder/native-test typing
+passed. The initial pytest command failed because pytest is not installed;
+the existing standard-library runner then passed all 20 related cases:
+`PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m unittest
+tests.host.test_papercolor_display tests.host.test_papercolor_sd`.
+No dependency was installed. Bare project `ty check` reports eight diagnostics;
+with `--extra-search-path romfs/lib`, only the four pre-existing diagnostics
+in unchanged `papercolor_rgb.py` remain. The optional profile still has 30
+missing LVGL API declarations and is not reported type-clean.
+
+After another VM soft reset, reran the existing offscreen fixture:
+
+```sh
+mpremote connect /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  run tests/lvgl_build.py
+```
+
+Exit 0, `LVGL build checks passed`; console retained at
+`build/test-results/lvgl-soft-reset-20261216-run4/console.log`.
+This existing direct-mpremote fixture has no runner `_results.json`.
+Its assertions passed: 912,000 rendered bytes, 34 flushes, 25 frames,
+five events, 20 ms maximum heartbeat gap and 59,152-byte GC peak.
+It deleted the offscreen display and deinitialized LVGL. Its heap low-water
+values include the preceding intentional exhaustion, not a fresh-boot peak.
+
+#### Native-only restoration
+
+`python3 scripts/build_firmware.py 4` passed with the final shared header.
+Merged **1,878,944 bytes**, SHA-256
+`4570bcd3ed2f706d526505731b3460eb88faf5b95245fad8d7d56a63b228e0e0`;
+application **1,813,408 bytes**, SHA-256
+`984b9c7920ced073f6901dbd6247dc4379c2b52fec9e6d3377058b93205f6bbe`,
+headroom **1,332,320 bytes**. Both builds' partition tables compare identical.
+Native owner was confirmed closed before exact-device esptool restoration;
+the written image hash verified and the same PaperColor returned.
+
+The first returning identity probe exited 1 because it incorrectly asserted
+`sys.implementation._build == 'M5STACK_PAPERCOLOR-romfs'` (the host output
+directory suffix). Actual runtime printed `_build='M5STACK_PAPERCOLOR'`,
+the correct base variant. Traceback: `<stdin>`, line 1, `AssertionError`.
+Its chained ROMFS deployment/reset did not execute. Corrected identity and
+baseline qualification follow; no second firmware write is needed for this
+probe error.
+
+The corrected exact-device probe passed for base variant
+`M5STACK_PAPERCOLOR`, native converter callable and no open native owner.
+Deployed the separate 55,342-byte `build/framebuffer-bridge.romfs` into
+confirmed ROMFS0 (1 MiB) and reset. Baseline board/Canvas imports passed;
+assertions confirmed both GUI profiles' files absent. `import lvgl` raised
+the expected `ImportError: no module named 'lvgl'`.
+
+Repeated the upstream command with result directory
+`build/test-results/native-rgb565-20261216-run1` and explicit selections
+`tests/rgb565_tiles.py tests/framebuffer_bridge.py`. Exit 0: two scripts/two
+cases passed, no failed, skipped or ignored tests; console and `_results.json`
+agree. The native converter passed without LVGL. Existing framebuffer tests
+passed real drawing, immutable first/latest composition, timeout,
+cancellation and BUSY-safe shutdown; **60,060 ms** unchanged caused no extra
+refresh. Instrumented maximum heartbeat gap **872 ms**. The baseline image is
+left installed with the display safely closed, not an optional GUI image.
