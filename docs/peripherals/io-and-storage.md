@@ -143,12 +143,15 @@ never powers the connector during construction. Opening without `power_on`
 allows explicit low-level bus use. Enabling 5 V requires a nonempty fixture
 identifier and an explicit method call:
 
+The following powered example requires a **5 V-powered, 3.3 V-logic-compatible**
+accessory. It is not suitable for a 3.3 V-only APDS-9960.
+
 ```python
 import papercolor
 from papercolor_grove import Grove
 
 grove = Grove(papercolor.power())
-grove.open(power_on=True, fixture="approved 3.3 V I2C accessory")
+grove.open(power_on=True, fixture="approved 5 V-powered accessory with 3.3 V I2C")
 try:
     addresses = grove.i2c.scan()
 finally:
@@ -159,6 +162,20 @@ finally:
 created by the wrapper. The PMIC setting controls Grove 5 V output direction;
 the ESP GPIO4/5 logic remains 3.3 V only. A 5 V power pin does not permit 5 V
 logic on ESP32 GPIOs. Accessory-specific drivers are outside this scope.
+
+For a 3.3 V-only fixture, use a verified independent regulated supply, common
+ground, and the Grove signals only; isolate the red Grove VCC wire. Assert
+BOOST off and call `open()` without power enable. A voltage present on the
+disabled Grove output is not evidence of a regulated 3.3 V mode.
+
+The [BMP180 hardware fixture](../../tests/grove.py) qualified the external
+bus at 100 kHz using an owner-confirmed **5 V-input-rated breakout**, powered
+from Grove with its independent supply disconnected. It checks chip identity,
+actual compensated temperature/pressure conversions, internal SHT40/RTC
+operation and exact PMIC restoration, then leaves BOOST off and the bus
+released. It enables Grove power: do not run it with a bare BMP180,
+a 3.3 V-only breakout or another power source attached. The BMP180 chip itself
+is not 5 V tolerant. See the [results and coverage limits](../firmware/testing.md#grove-bmp180-conversion-run-1--passed).
 
 ## USB, Wi-Fi and BLE
 

@@ -152,6 +152,7 @@ Test scripts are executed from the host, not installed as application files.
 | RGB LEDs | GRB/800 kHz wrapper displays two bounded RGB tuples; visual check confirmed position 1 red, position 2 green, then clear and exact LDO restoration |
 | M5PM1 status and RGB rail | Read identity/source/configuration, toggle the RGB LDO, verify the PMIC reports the requested state, and restore the exact original register |
 | Grove no-power lifecycle | Lazy separate I2C(1) creation and owned-only cleanup completed without changing BOOST or disrupting the internal bus; fixture communication remains separate hardware acceptance |
+| [Grove BMP180](../../tests/grove.py) | Approved 5 V-input breakout: address `0x77`, ID `0x55`, compensated 21.5 C / 100833 Pa; internal SHT40/RTC usable afterwards, owned bus closed and full PMIC config restored to `0x17` / BOOST off |
 | microSD lifecycle | Active-low card detect with card removed and reinserted; approved card mounted on the native shared transport, one dedicated test file was written/read/removed, and both mount and SD power/detect state were restored |
 
 I2C checks deliberately use `I2C(0)`'s board defaults at 100 kHz rather than
@@ -172,7 +173,7 @@ requires its own setup and approval.
 | ES8311/ES7210 audio | Approved codec power-up, identity/register checks, known capture signal, bounded-volume playback/loopback |
 | microSD/display coexistence | Alternate SD and native display transfers after both clients are integrated; current microSD mount/file lifecycle does not claim display coexistence |
 | IR transmitter | Receiver/photodiode fixture and protocol capture, not an unexplained GPIO pulse |
-| Grove fixture | Approved 3.3 V-logic I2C accessory or loopback with documented address; verify a transaction and exact BOOST restoration before claiming port operation |
+| Other Grove fixtures | BMP180 breakout qualified below; APDS-9960 / 3.3 V-only accessory operation and multimeter supply-voltage qualification remain unverified |
 | M5PM1 peripheral loads | Verify display, SD and Grove availability while each downstream driver controls its load; current PMIC register coverage does not claim those peripherals work |
 | RTC alarms/IRQ and PMIC sleep/wake | Explicit time/wake setup, flags, timing and power/USB observations; never silently change charging or shutdown settings |
 
@@ -1654,3 +1655,323 @@ frame/rate/duration/output-shape/zero-clipping thresholds; slot 0 contrast was
 The verified 64,152-byte source-only ROMFS remains installed; no firmware
 rebuild/flash, writable-filesystem audio, audio export, code push or remote
 Beads sync occurred.
+
+### Grove sensor qualification, 2026-12-16
+
+Task `m5paco-b5l.25`, starting from repository HEAD `da3841c`.
+The owner initially measured **2.94 V** across unloaded Grove VCC/GND with the
+PaperColor USB-powered and the sensor disconnected. A resume-only probe of
+the explicitly selected PaperColor (unique ID `441bf6c1333c`) returned M5PM1
+power configuration **0x17**, BOOST **False**, raw power-source bits **5**.
+No supply-control write occurred. The official M5PM1 guide describes this
+control as Grove 5 V output direction, not a selectable 3.3 V regulator.
+The unloaded off-state reading was not accepted as a regulated sensor supply.
+
+After clarification, the owner reported **3.3 V** from another board's labelled
+3V3 output and confirmed the independent-supply wiring: sensor VCC from that
+source, common grounds, yellow/GPIO4 SDA, white/GPIO5 SCL, and Grove VCC/red,
+sensor VL and INT disconnected. BOOST must stay off; only ambient/color
+conversion is in scope. No proximity/gesture emitter or 5 V test is approved
+by this setup. The first claim attempt failed with
+`issue not claimable: status blocked`; after the fixture prerequisite was
+resolved, the issue was explicitly reopened, readiness rechecked and claimed.
+
+#### Grove probe 1 — no sensor response at 400 kHz
+
+```sh
+mpremote connect /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume exec \
+  "import machine; assert machine.unique_id().hex() == '441bf6c1333c'; import papercolor; from papercolor_grove import Grove; p=papercolor.power(); assert not p.is_grove_power_enabled(); g=Grove(p); g.open(); print(g.i2c); print('bus deinit available', hasattr(g.i2c,'deinit')); print('external addresses', [hex(a) for a in g.i2c.scan()]); print('sensor ID', g.i2c.readfrom_mem(0x39,0x92,1).hex()); g.close(); assert not p.is_grove_power_enabled(); print('Grove probe cleanup passed')"
+```
+
+Exit **1**, expected address `0x39` / ID `0xAB`, actual:
+
+```text
+I2C(1, scl=5, sda=4, freq=400000, timeout=50000)
+bus deinit available True
+external addresses []
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+OSError: [Errno 19] ENODEV
+```
+
+Log: `build/test-results/grove-20261216-probe1/console.log`.
+The one-line probe aborted before its close, so a separate targeted
+resume-only cleanup ran immediately:
+`g.close(); assert not p.is_grove_power_enabled(); import sys;
+print(sys.implementation); print('Probe cleanup complete; BOOST remains off')`.
+Exit **0**, confirmed cleanup and runtime
+`M5STACK_PAPERCOLOR`, MicroPython **1.30.0-preview**, ESP32-S3R8.
+Cleanup log is retained alongside the failure. No sensor register was written.
+The next focused fixture uses 100 kHz and guaranteed `finally` cleanup,
+without enabling Grove power or changing firmware/ROMFS.
+
+#### Grove run 1 — unsupported reinitialization API
+
+```sh
+cd lib/micropython/tests
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-tests.py \
+  --trace-output --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --jobs 1 \
+  --result-dir /home/jos/mypython/m5-paper-color/build/test-results/grove-20261216-run1 \
+  /home/jos/mypython/m5-paper-color/tests/grove.py
+```
+
+Ruff/format/scoped ty passed before invocation. Exit **1**; console and
+`_results.json` agree: one case attempted, **0 passed / 1 error**, none ignored.
+The fixture's `grove.i2c.init(freq=100000)` call failed before the external
+scan or any sensor register write:
+
+```text
+Traceback (most recent call last):
+  File "/lib/unittest.py", line 359, in run_one
+  File "<stdin>", line 23, in test_external_color_and_internal_bus
+OSError: I2C operation not supported
+```
+
+The fixture's `finally` close and unchanged-PMIC-state assertion completed.
+Corrected the fixture to supply the standard supported
+`I2C(1, freq=100000)` constructor through Grove's existing factory injection,
+instead of calling an unsupported reinitialization method. Production bus
+defaults are unchanged. Keep this failure evidence; it is not sensor coverage.
+
+#### Grove run 2 — no sensor response at 100 kHz
+
+Same exact single-board command/selection, separate result directory
+`build/test-results/grove-20261216-run2`, after focused checks passed.
+Exit **1**; console and `_results.json`: one case, **0 passed / 1 failure**,
+no errors/ignored tests:
+
+```text
+external bus I2C(1, scl=5, sda=4, freq=100000, timeout=50000)
+external addresses []
+Traceback (most recent call last):
+  File "/lib/unittest.py", line 359, in run_one
+  File "<stdin>", line 27, in test_external_color_and_internal_bus
+AssertionError: APDS-9960 did not acknowledge at 0x39
+```
+
+Guaranteed bus close and unchanged-PMIC-state assertion completed. Sensor ID,
+conversion and internal SHT40/RTC checks were not reached, so none count as
+passes. No sensor register write or Grove power enable occurred.
+Official current PaperColor pin map was rechecked: yellow=GPIO4 and
+white=GPIO5, matching the pinned external SDA4/SCL5 configuration.
+The sensor remains unresponsive at both tested rates; check power at the
+module/common ground and physical signal connections before another run.
+
+#### Grove probe 2 — hardware/software I2C comparison
+
+The owner measured **3.29 V directly at the connected sensor VCC/GND** and
+reconfirmed common ground and SDA/yellow, SCL/white connections.
+Same firmware/ROMFS as above; runtime and unique ID `441bf6c1333c`
+were independently checked. Command: `mpremote connect
+/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume run /dev/stdin`,
+with a RAM-only diagnostic constructing `I2C(1, freq=100000)`, scanning,
+deinitializing, then scanning `SoftI2C(sda=Pin(4), scl=Pin(5),
+freq=100000, timeout=50000)`. GPIO4/5 were released to inputs in `finally`;
+the complete original PMIC configuration was asserted unchanged.
+Log: `build/test-results/grove-20261216-probe2/console.log`.
+Exit **0** means the diagnostic completed, not sensor qualification:
+
+```text
+original power 0x17 BOOST False
+hardware I2C(1, scl=5, sda=4, freq=100000, timeout=50000) []
+idle SDA/SCL 1 1
+software SoftI2C(scl=5, sda=4, freq=100000) []
+pins released; unchanged power 0x17 BOOST False
+internal SHT40 (29.411384, 40.53811)
+internal RTC (2026, 12, 16, 2, 22, 25, 18, 0)
+```
+
+Both controllers found no addresses, versus expected `0x39`. No exception
+or sensor configuration write occurred; sensor ID/conversion remain untested.
+The internal sensor and RTC reads succeeded independently.
+
+#### Grove run 3 — owner-requested connection retry
+
+Repeated the run 2 single-board command unchanged, using separate
+`--result-dir /home/jos/mypython/m5-paper-color/build/test-results/grove-20261216-run3`.
+Same firmware, source fixture and board selection. Exit **1**; console and
+`_results.json` agree: one case, **0 passed / 1 failure**, no errors/ignored
+tests. Expected address `0x39`; actual scan remained empty:
+
+```text
+external bus I2C(1, scl=5, sda=4, freq=100000, timeout=50000)
+external addresses []
+Traceback (most recent call last):
+  File "/lib/unittest.py", line 359, in run_one
+  File "<stdin>", line 27, in test_external_color_and_internal_bus
+AssertionError: APDS-9960 did not acknowledge at 0x39
+```
+
+Guaranteed close and unchanged-PMIC-state assertion completed without error.
+No sensor configuration write or Grove power enable occurred; ID,
+conversion and this fixture's subsequent internal-bus checks were not reached.
+Sensor qualification remains blocked on obtaining an external I2C response;
+the precise electrical cause is not established by these results.
+
+#### Grove BMP180 probe 1 — substituted sensor also unresponsive
+
+The owner offered a BMP180 and confirmed replacement of the APDS-9960 using
+the same external 3.3 V supply/common ground, SDA/yellow and SCL/white, with
+Grove VCC/red disconnected. Task `.25` was updated to externally powered
+3.3 V I2C qualification; the APDS failures above remain historical evidence.
+Readiness was rechecked before an atomic claim.
+
+Same board/firmware/ROMFS as above, unique ID checked before opening the bus.
+Command: `mpremote connect /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0
+resume run /dev/stdin`, using `Grove(power, i2c_factory=lambda:
+I2C(1, freq=100000))`, scan and conditional chip-ID read at `0x77:0xD0`.
+Expected address `0x77`, chip ID `0x55`; exit **1**, actual:
+
+```text
+bus I2C(1, scl=5, sda=4, freq=100000, timeout=50000)
+addresses []
+closed; unchanged power 0x17 BOOST False
+Traceback (most recent call last):
+  File "<stdin>", line 15, in <module>
+AssertionError: BMP180 did not acknowledge at 0x77
+```
+
+Log: `build/test-results/grove-20261216-bmp180-probe1/console.log`.
+The chip-ID read and temperature/pressure conversions were not reached.
+Guaranteed close and full PMIC-state comparison passed; no sensor register
+or Grove supply-control write occurred.
+
+#### Grove BMP180 probe 2 — crossed-signal diagnostic
+
+Same board/firmware/ROMFS and targeted `mpremote ... resume run /dev/stdin`
+command as BMP180 probe 1. A diagnostic-only `SoftI2C(sda=Pin(5),
+scl=Pin(4), freq=100000, timeout=50000)` checked for crossed signal leads.
+This does not change the documented production mapping, SDA4/SCL5.
+Exit **0**, log
+`build/test-results/grove-20261216-bmp180-probe2/console.log`:
+
+```text
+crossed-signal diagnostic SoftI2C(scl=4, sda=5, freq=100000) []
+pins released; unchanged power 0x17 BOOST False
+```
+
+No addresses responded, including expected `0x77`; a completed diagnostic is
+not a sensor pass. The conditional ID read was not reached, no conversion was
+started, no sensor/supply-control register was written, and both pins were
+released to inputs in `finally`. The common fixture path remains suspect,
+but a specific wiring/cable/module fault has not been established.
+
+#### Grove BMP180 probe 3 — owner switched physical signal leads
+
+The owner switched the physical SDA/SCL leads and requested another retry.
+Reopened `.25`, rechecked readiness and atomically claimed it. Repeated the
+BMP180 probe 1 command/source on the same board/firmware/ROMFS, retaining the
+documented hardware mapping `I2C(1, freq=100000)`, SDA4/SCL5.
+Exit **1**, log
+`build/test-results/grove-20261216-bmp180-probe3/console.log`:
+
+```text
+bus I2C(1, scl=5, sda=4, freq=100000, timeout=50000)
+addresses []
+closed; unchanged power 0x17 BOOST False
+Traceback (most recent call last):
+  File "<stdin>", line 15, in <module>
+AssertionError: BMP180 did not acknowledge at 0x77
+```
+
+Expected address `0x77`; no addresses responded. Chip ID and conversions were
+not reached. Guaranteed cleanup and complete unchanged-PMIC-state comparison
+passed; no sensor or Grove supply-control register was written.
+
+#### Grove BMP180 powered probe 1 — discovery passed
+
+The owner explicitly requested power enable and confirmed the breakout is
+5 V-input rated, the external 3.3 V supply is disconnected, and Grove red is
+connected to the breakout power input. This replaces the earlier external
+supply fixture configuration; it is not permission to power the APDS from 5 V.
+Reopened `.25`, rechecked readiness and atomically claimed it.
+
+Same board/firmware/ROMFS as above. Command: `mpremote connect
+/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume run /dev/stdin`.
+Used `Grove(power, i2c_factory=lambda: I2C(1, freq=100000))`,
+`open(power_on=True, fixture=...)`, 100 ms settling time, scan and chip-ID
+read at `0x77:0xD0`; `finally` closed Grove and asserted the complete PMIC
+configuration restored and BOOST off. Exit **0**, actual:
+
+```text
+Grove power ON; config 0x1f
+bus I2C(1, scl=5, sda=4, freq=100000, timeout=50000)
+addresses ['0x77']
+BMP180 ID 0x55
+closed; unchanged power 0x17 BOOST False
+```
+
+Log: `build/test-results/grove-20261216-bmp180-powered-probe1/console.log`.
+Discovery and chip identity passed; no temperature/pressure conversion was
+attempted. No supply voltage was measured, so this is not `.28` multimeter
+qualification. The precise cause of earlier no-response attempts remains
+unproven; those attempts did not establish sensor-end power on the BMP180.
+
+#### Grove BMP180 conversion run 1 — passed
+
+Same installed firmware/ROMFS, unchanged throughout these Grove tests;
+MicroPython 1.30.0-preview, `M5STACK_PAPERCOLOR`, ESP32-S3R8, unique ID
+`441bf6c1333c`. Fixture source SHA-256:
+`9549112e74ab27906f73de8618d0791806589354f7e4725623d7b02f3a08d4fb`.
+Ruff format/check and scoped ty passed before execution.
+Only the approved 5 V-input BMP180 breakout was connected; the external
+3.3 V supply and APDS were disconnected. No firmware/ROMFS deployment.
+
+```sh
+cd lib/micropython/tests
+/home/jos/mypython/m5-paper-color/.venv/bin/python -u run-tests.py \
+  --trace-output --test-instance port:/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 \
+  --jobs 1 \
+  --result-dir /home/jos/mypython/m5-paper-color/build/test-results/grove-20261216-bmp180-run1 \
+  /home/jos/mypython/m5-paper-color/tests/grove.py
+```
+
+Exit **0**; console and `_results.json` agree: one file, **2 individual cases
+passed**, no failures/errors/skips/ignored tests. One case checks the Bosch
+compensation example (raw 27898 / 23843 -> 15.0 C / 69964 Pa); the other
+executes actual hardware conversions and cleanup:
+
+```text
+external bus I2C(1, scl=5, sda=4, freq=100000, timeout=50000)
+external addresses ['0x77']
+BMP180 ID 0x55
+BMP180 raw temperature/pressure 26266 42890
+BMP180 temperature C / pressure Pa 21.5 100833
+Grove closed; original PMIC config 0x17 BOOST off
+internal SHT40 temperature/humidity 26.976044 41.49752
+internal RTC (2026, 12, 16, 2, 22, 42, 39, 0)
+```
+
+Temperature command `0x2E` and pressure command `0x34` (oversampling zero)
+each waited 5 ms, then required the conversion-active bit clear before
+reading data. Compensation uses the actual EEPROM coefficients and a
+test-local adaptation of the MIT driver at
+[`d9f8bc3`](https://github.com/robert-hh/BMP085_BMP180/blob/d9f8bc30dcea89c20390a8fb90b13893284a8389/bmp085.py),
+with its license retained. This is a focused integration fixture, not a new
+production accessory driver. Sensor identity, fresh conversions, operating
+ranges, internal I2C transactions and full PMIC restoration passed. The
+wrapper released its owned bus without error.
+
+This qualifies only this approved powered breakout on the documented Grove
+bus. It does not qualify the APDS, an externally powered 3.3 V-only module,
+absolute measurement accuracy, unloaded 5 V voltage or load regulation.
+The owner then confirmed the BMP180/Grove fixture safely disconnected.
+
+#### Grove final idle check — passed
+
+Independent `mpremote connect
+/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume run /dev/stdin`
+probe, same firmware/ROMFS, exit **0**. Runtime/build and unique ID were
+rechecked. Asserted full PMIC config `0x17` and BOOST off, reopened I2C1 at
+100 kHz, required an empty scan after physical disconnection, deinitialized
+the bus in `finally`, then reasserted the PMIC state. Actual:
+
+```text
+disconnected external bus []
+external bus reopened/deinitialized; PMIC 0x17; BOOST off
+```
+
+Log: `build/test-results/grove-20261216-final-idle/console.log`.
+The fixture source hash remained unchanged from the passing run, and
+`git diff --check` passed. No device file, firmware or ROMFS change was needed.
