@@ -69,6 +69,49 @@ class M5PM1Tests(unittest.TestCase):
         self.assertIn(("ms", 10), self.delays)
         self.assertEqual(controller.addr, 0x6E)
 
+    def test_rtc_wake_preserves_other_pins_and_restores_owned_fields(self):
+        bus = FakeI2C()
+        bus.registers.update({0x10: 0x1F, 0x14: 0xAA, 0x16: 0xFF, 0x18: 0x18, 0x19: 0x1F})
+        controller = self.module.M5PM1(bus)
+        state = controller.prepare_rtc_wake()
+        self.assertEqual(bus.registers[0x10], 0x1B)
+        self.assertEqual(bus.registers[0x14], 0x9A)
+        self.assertEqual(bus.registers[0x16], 0xEF)
+        self.assertEqual(bus.registers[0x18], 0x1C)
+        self.assertEqual(bus.registers[0x19], 0x1B)
+        controller.restore_rtc_wake(state)
+        self.assertEqual(tuple(bus.registers[r] for r in (0x10, 0x14, 0x16, 0x18, 0x19)), tuple(state))
+        self.assertNotIn(0x0C, (reg for _, reg, _ in bus.writes))
+
+    def test_rtc_wake_refuses_shared_pyg0_interrupt_without_writes(self):
+        bus = FakeI2C()
+        bus.registers[0x18] = 1
+        controller = self.module.M5PM1(bus)
+        with self.assertRaisesRegex(RuntimeError, "conflicts"):
+            controller.prepare_rtc_wake()
+        self.assertEqual(bus.writes, [])
+
+    def test_partial_rtc_wake_write_failure_rolls_back_before_reporting_error(self):
+        bus = FakeI2C()
+        registers = (0x10, 0x14, 0x16, 0x18, 0x19)
+        original = (0x1F, 0xAA, 0xFF, 0, 0x1F)
+        bus.registers.update(zip(registers, original))
+        write = bus.writeto_mem
+        failed = False
+
+        def fail_once(addr, reg, data):
+            nonlocal failed
+            if reg == 0x16 and not failed:
+                failed = True
+                raise OSError("injected RTC wake failure")
+            write(addr, reg, data)
+
+        bus.writeto_mem = fail_once
+        controller = self.module.M5PM1(bus)
+        with self.assertRaisesRegex(OSError, "injected RTC wake failure"):
+            controller.prepare_rtc_wake()
+        self.assertEqual(tuple(bus.registers[reg] for reg in registers), original)
+
     def test_status_and_identity_are_read_only(self):
         bus = FakeI2C()
         bus.registers.update({0x00: 1, 0x01: 2, 0x02: 3, 0x03: 4, 0x04: 5, 0x06: 0x0F})

@@ -15,6 +15,9 @@ REG_GPIO_OUT = const(0x11)
 REG_GPIO_IN = const(0x12)
 REG_GPIO_DRV = const(0x13)
 REG_GPIO_PULL = const(0x14)
+REG_GPIO_FUNCTION = const(0x16)
+REG_GPIO_WAKE = const(0x18)
+REG_GPIO_WAKE_EDGE = const(0x19)
 
 PWR_CHARGE = const(1 << 0)
 PWR_DCDC = const(1 << 1)
@@ -149,6 +152,34 @@ class M5PM1:
 
     def is_sd_present(self):
         return not bool(self._read(REG_GPIO_IN, 1)[0] & (1 << GPIO_SD_DETECT))
+
+    def prepare_rtc_wake(self):
+        """Route RX8130's active-low IRQ through PYG2, without removing ESP power."""
+        state = bytes(self._read(reg, 1)[0] for reg in (REG_GPIO_MODE, REG_GPIO_PULL, REG_GPIO_FUNCTION, REG_GPIO_WAKE, REG_GPIO_WAKE_EDGE))
+        if state[3] & 1:
+            raise RuntimeError("PYG0 wake conflicts with PYG2 RTC wake")
+        try:
+            self._update_byte(REG_GPIO_MODE, 0x04, 0)
+            self._update_byte(REG_GPIO_PULL, 0x30, 0x10)
+            self._update_byte(REG_GPIO_FUNCTION, 0x30, 0x20)
+            self._update_byte(REG_GPIO_WAKE_EDGE, 0x04, 0)
+            self._update_byte(REG_GPIO_WAKE, 0x04, 0x04)
+        except BaseException as error:
+            try:
+                self.restore_rtc_wake(state)
+            except (OSError, RuntimeError) as restore_error:
+                raise RuntimeError(f"RTC wake setup failed: {error}; restoration failed: {restore_error}") from error
+            raise
+        return state
+
+    def restore_rtc_wake(self, state):
+        assert len(state) == 5
+        self._update_byte(REG_GPIO_WAKE, 0x04, 0)
+        self._update_byte(REG_GPIO_FUNCTION, 0x30, state[2] & 0x30)
+        self._update_byte(REG_GPIO_PULL, 0x30, state[1] & 0x30)
+        self._update_byte(REG_GPIO_MODE, 0x04, state[0] & 0x04)
+        self._update_byte(REG_GPIO_WAKE_EDGE, 0x04, state[4] & 0x04)
+        self._update_byte(REG_GPIO_WAKE, 0x04, state[3] & 0x04)
 
     def _set_power_bit(self, mask, enabled):
         enabled = self._check_bool(enabled)

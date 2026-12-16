@@ -60,6 +60,55 @@ the ESP32 to sleep is different from turning its supply off through M5PM1.
 Do not enable the RTC's backup-battery charging function until the actual
 board backup-supply circuit and required settings have been verified.
 
+## Peripheral-aware ESP deep sleep
+
+The ROMFS `papercolor_sleep` helper performs explicit cleanup, not PMIC power
+removal:
+
+```python
+import asyncio
+from papercolor_sleep import deepsleep
+
+asyncio.run(deepsleep(2000))
+```
+
+For an active application, stop frontend refresh producers and close open
+files first. Pass owned objects in cleanup order, for example
+`await deepsleep(2000, display=canvas, peripherals=(speaker, storage, leds, grove))`.
+Cleanup syncs filesystems, calls each supplied `close()`, awaits the display's
+bounded physical completion (including Canvas pending work), then closes it.
+It stops at the first failure and does not sleep. An SD unmount failure now
+leaves the mounted card and transport powered for recovery/retry; it is not
+permission to remove the card. Do not pass an un-stopped optional frontend
+that can enqueue another refresh during the wait.
+
+A positive millisecond timer is mandatory as a recovery fallback. Optional
+`wake_pin=papercolor.BUTTON_B` or `wake_pin=papercolor.RTC_IRQ` enables one
+active-low input using ESP EXT0; an already asserted input cancels sleep.
+The helper owns EXT0/EXT1 configuration for this operation, clearing EXT1
+and replacing EXT0. Native sleep errors propagate and disable EXT0 again.
+Other active peripherals must be explicitly supplied; the helper does not
+discover arbitrary application-owned resources or close shared board buses.
+Existing driver lifecycle rules still determine which prior rail states are
+restored, so this is not a promise that every supply becomes off.
+
+For RTC wake, first validate the clock and arrange the next RX8130 minute/hour
+alarm using `set_alarm`. `alarm_state()` provides an opaque five-byte snapshot
+and refuses to discard an already pending alarm. M5PM1
+`prepare_rtc_wake()` configures PYG2 as a pulled-up, falling-edge wake input
+and returns its prior configuration; a conflicting PYG0 wake is rejected.
+`restore_alarm(state)` and `restore_rtc_wake(state)` restore only the fields
+they own, leaving charging, unrelated pins and timers untouched.
+
+**Deep sleep restarts Python; it does not return through `finally`.**
+Applications must retain recovery state before arming and restore RTC/PMIC
+configuration early on the next boot, including interrupted preparations.
+The helper does not reserve or overwrite `machine.RTC().memory()`.
+The guarded [hardware fixture](../../tests/sleep_wake.py) demonstrates explicit
+retained-state ownership, automatic application resume and bounded fallback
+verification. It is an opt-in temporary `main.py`, never a default boot script.
+See the [qualification evidence](../firmware/testing.md#peripheral-aware-sleep-and-wake-2026-12-16).
+
 [CheckMIM search](https://checkmim.com/?q=rx8130) returned no indexed package
 on the research date; the verified Codeberg repository demonstrates why
 forge searches are still necessary.

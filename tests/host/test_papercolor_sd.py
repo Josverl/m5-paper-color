@@ -6,7 +6,6 @@ import types
 import unittest
 from pathlib import Path
 
-
 MODULE_PATH = Path(__file__).parents[2] / "romfs" / "lib" / "papercolor_sd.py"
 
 
@@ -152,7 +151,7 @@ class PaperColorSDTests(unittest.TestCase):
         self.assertEqual(self.spi.deinit_calls, 1)
         self.assertEqual(self.power.restore_calls, [self.power.detect_state])
 
-    def test_close_restores_power_even_if_unmount_fails(self):
+    def test_unmount_failure_preserves_mounted_card_power_and_allows_retry(self):
         fake_os = FakeOS()
         fake_os.umount_error = OSError("unmount failed")
         real_os = sys.modules["os"]
@@ -162,6 +161,12 @@ class PaperColorSDTests(unittest.TestCase):
             self.sd.mount()
             with self.assertRaisesRegex(OSError, "unmount failed"):
                 self.sd.close()
+            self.assertTrue(self.power.sd_power)
+            self.assertEqual(self.spi.deinit_calls, 0)
+            self.assertEqual(self.power.restore_calls, [])
+            self.assertIsNotNone(self.sd.card)
+            fake_os.umount_error = None
+            self.sd.close()
         finally:
             sys.modules["os"] = real_os
 

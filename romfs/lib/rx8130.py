@@ -6,7 +6,6 @@
 
 from micropython import const
 
-
 DEFAULT_ADDR = const(0x32)
 
 REG_TIME = const(0x10)
@@ -102,6 +101,21 @@ class RX8130:
     def alarm_active(self):
         return bool(self.flags() & FLAG_ALARM)
 
+    def alarm_state(self):
+        """Snapshot configuration, refusing a pending event that cannot be restored."""
+        if self.alarm_active():
+            raise RuntimeError("clear or handle the pending RTC alarm first")
+        return self._read(REG_ALARM, 3) + self._read(REG_EXTENSION, 1) + self._read(REG_CONTROL0, 1)
+
+    def restore_alarm(self, state):
+        """Restore owned alarm fields without changing time, timers or charging."""
+        assert len(state) == 5
+        self._set_alarm_irq(False)
+        self._write(REG_ALARM, state[:3])
+        self._update_bit(REG_EXTENSION, EXTENSION_DATE_ALARM, bool(state[3] & EXTENSION_DATE_ALARM))
+        self._write(REG_FLAG, bytes((_CLEAR_ALARM,)))
+        self._set_alarm_irq(bool(state[4] & CONTROL_ALARM_IRQ))
+
     def clear_alarm(self):
         self._set_alarm_irq(False)
         self._write(REG_ALARM, b"\x80\x80\x80")
@@ -159,27 +173,20 @@ class RX8130:
             self._write(REG_CONTROL0, bytes((control,)))
         except Exception as restore_error:
             raise RuntimeError(
-                "RX8130 time write failed: %s; STOP restoration failed: %s"
-                % (original_error, restore_error)
+                "RX8130 time write failed: %s; STOP restoration failed: %s" % (original_error, restore_error)
             ) from original_error
 
     def _read(self, reg, length):
         try:
             return self.i2c.readfrom_mem(self.addr, reg, length)
         except OSError as error:
-            raise OSError(
-                "RX8130 read failed at 0x%02x register 0x%02x: %s"
-                % (self.addr, reg, error)
-            ) from error
+            raise OSError("RX8130 read failed at 0x%02x register 0x%02x: %s" % (self.addr, reg, error)) from error
 
     def _write(self, reg, data):
         try:
             self.i2c.writeto_mem(self.addr, reg, data)
         except OSError as error:
-            raise OSError(
-                "RX8130 write failed at 0x%02x register 0x%02x: %s"
-                % (self.addr, reg, error)
-            ) from error
+            raise OSError("RX8130 write failed at 0x%02x register 0x%02x: %s" % (self.addr, reg, error)) from error
 
 
 def _byte_to_bcd(value):

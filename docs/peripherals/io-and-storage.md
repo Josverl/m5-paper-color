@@ -45,6 +45,10 @@ if storage.card_present():
 and restores the original PYG3/PYG4/GPIO detect state. It never formats a card
 or writes application files automatically.
 
+If unmounting fails, `close()` raises without removing the SPI transport or
+SD power; the mounted card remains accessible for recovery and a close retry.
+Sleep preparation must abort rather than power off a still-mounted card.
+
 The [shared-SPI hardware test](../../tests/shared_spi.py) qualified native
 display/SD coexistence in both initialization orders, including verified file
 roundtrips at 100 kHz, 400 kHz and 1.32 MHz during actual panel BUSY.

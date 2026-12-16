@@ -95,11 +95,8 @@ class PaperColorSD:
     def close(self):
         if not self._active:
             return
+        self.unmount()
         first_error = None
-        try:
-            self.unmount()
-        except Exception as error:
-            first_error = error
         try:
             if self._cs is not None:
                 self._cs(1)

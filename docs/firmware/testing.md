@@ -151,6 +151,7 @@ Test scripts are executed from the host, not installed as application files.
 | A/B/C buttons | Interactive press, release, bounce filtering and 500 ms hold events; the host fake-pin suite covers state-machine edge cases without hardware access |
 | RGB LEDs | GRB/800 kHz wrapper displays two bounded RGB tuples; visual check confirmed position 1 red, position 2 green, then clear and exact LDO restoration |
 | M5PM1 status and RGB rail | Read identity/source/configuration, toggle the RGB LDO, verify the PMIC reports the requested state, and restore the exact original register |
+| [Peripheral-aware ESP sleep/wake](../../tests/sleep_wake.py) | Timed, RX8130 IRQ/PYG2 and physical B wake resumed ROMFS application code; actual SD/panel cleanup, failed-unmount recovery and interrupted RTC setup restoration passed; final 2-second steady-green indication visually confirmed |
 | Grove no-power lifecycle | Lazy separate I2C(1) creation and owned-only cleanup completed without changing BOOST or disrupting the internal bus; fixture communication remains separate hardware acceptance |
 | [Grove BMP180](../../tests/grove.py) | Approved 5 V-input breakout: address `0x77`, ID `0x55`, compensated 21.5 C / 100833 Pa; internal SHT40/RTC usable afterwards, owned bus closed and full PMIC config restored to `0x17` / BOOST off |
 | microSD lifecycle | Active-low card detect with card removed and reinserted; approved card mounted on the native shared transport, one dedicated test file was written/read/removed, and both mount and SD power/detect state were restored |
@@ -175,7 +176,7 @@ requires its own setup and approval.
 | IR transmitter | Receiver/photodiode fixture and protocol capture, not an unexplained GPIO pulse |
 | Other Grove fixtures | BMP180 breakout qualified below; APDS-9960 / 3.3 V-only accessory operation and multimeter supply-voltage qualification remain unverified |
 | M5PM1 peripheral loads | Verify display, SD and Grove availability while each downstream driver controls its load; current PMIC register coverage does not claim those peripherals work |
-| RTC alarms/IRQ and PMIC sleep/wake | Explicit time/wake setup, flags, timing and power/USB observations; never silently change charging or shutdown settings |
+| PMIC power removal and sleep current | Not covered by approved ESP deep-sleep tests; require separate power-removal approval and current measurements; never silently change charging or shutdown settings |
 
 When a driver is integrated, add focused driver-level tests for its actual
 methods using fake transports (CRC failures, NACK/timeouts, boundary values,
@@ -1975,3 +1976,415 @@ external bus reopened/deinitialized; PMIC 0x17; BOOST off
 Log: `build/test-results/grove-20261216-final-idle/console.log`.
 The fixture source hash remained unchanged from the passing run, and
 `git diff --check` passed. No device file, firmware or ROMFS change was needed.
+
+### Peripheral-aware sleep and wake, 2026-12-16
+
+Task `m5paco-b5l.16`, starting at `7f773b0`. All recorded implementation
+dependencies were closed; readiness was checked before atomic claim.
+Existing approval covers timed ESP deep sleep, RTC IRQ/PYG2 and button wake,
+not PMIC power removal. Owner additionally approved a temporary guarded
+`main.py`, preserving/restoring any previous file, and confirmed the approved
+SD card inserted and availability for Button B.
+
+#### Sleep preflight — completed, unexpected active display
+
+Command: `mpremote connect
+/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume run /dev/stdin`,
+read-only diagnostic, log
+`build/test-results/sleep-20261216-preflight/console.log`, exit **0**.
+Same installed firmware/ROMFS as the Grove qualification; runtime checked
+as MicroPython 1.30.0-preview, `M5STACK_PAPERCOLOR`, ESP32-S3R8, unique ID
+`441bf6c1333c`.
+
+```text
+root files ['rom', 'boot.py', 'lib', 'play.py']
+RTC retained bytes 0
+PMIC config 0x17
+PMIC RTC route [('0x10', '09'), ('0x14', '00'), ('0x16', '00'), ('0x18', '00'), ('0x19', '00')]
+RX8130 time (2026, 12, 16, 2, 23, 1, 0, 0) flags 0x25
+RX8130 alarm/control 808112 042500
+native display/SD open True False
+audio rail/amp 0 0
+```
+
+No sleep, RTC/PMIC configuration write or boot modification occurred.
+No `main.py` exists and retained RTC RAM is empty. The unexpectedly open
+native display must be checked for physical BUSY before any reset/deployment;
+the preflight does not count as wake coverage.
+
+Initial host validation stopped at lint findings before running unit tests.
+The existing PMIC/RTC/SD modules have legacy UP031/BLE001 findings; newly
+added cleanup diagnostics and import spacing are being corrected separately.
+No host or hardware sleep test is reported passing yet.
+
+#### Sleep preflight 2 and initial host checks
+
+The same targeted resume-only connection ran
+`exec "import ed2208_native as n; print('display open/busy', n.is_open(),
+n.busy() if n.is_open() else False); import papercolor; p=papercolor.power();
+print('PMIC GPIO output', hex(p.i2c.readfrom_mem(p.addr, 0x11, 1)[0]))"`.
+Exit **0**, actual `display open/busy True False`, GPIO output `0x1`.
+Log: `build/test-results/sleep-20261216-preflight2/console.log`.
+The panel is physically idle; no power was cut. Separate `resume fs cp`
+commands preserved existing `boot.py` and `play.py` in the session workspace;
+both succeeded. Boot contains only the default commented setup; play is an
+explicit display example, not imported at boot. Neither file was modified.
+
+Focused CPython unittest execution passed **38 cases** across sleep, SD,
+M5PM1 and RX8130 tests. Scoped ty initially failed three wake-API overload
+checks: installed stubs require positional boolean levels. Calls were changed
+to the equivalent native-supported positional form, not suppressed or cast.
+These host checks are not deep-sleep/wake hardware coverage.
+
+After correcting native-call signatures, all **38 focused host cases** and
+scoped ty passed. Strict Ruff passed for the new sleep module, new hardware
+fixture and touched host tests; legacy M5PM1/RX8130/SD lint passed with only
+their pre-existing UP031/BLE001 categories excluded. Required formatting and
+import ordering were applied. No new lint diagnostic is being waived.
+
+The first host ROMFS build accidentally included four CPython `__pycache__`
+files produced by host imports; it was **not deployed**. Those specific
+generated files and the unused image were removed. The clean source-only
+image `build/sleep-16.romfs` is **68092 bytes**, SHA-256
+`5ac9fd4274a770db41ea25a90070f03d1ca48f5ae7c2bc000ea39a0f1dc2f6f3`.
+Guarded hardware fixture `tests/sleep_wake.py` SHA-256:
+`dc301c4c3843c2d5798476c8388b20762a82770067ce778dea935e61501cd986`.
+Subsequent host tests must disable bytecode-cache writes.
+
+#### Sleep deployment preflight — passed
+
+Command: `mpremote connect
+/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume exec
+"import ed2208_native as n; assert not n.is_open() or not n.busy();
+n.close(); print('idle native display closed; no rail write')" + romfs query`.
+Exit **0**, log
+`build/test-results/sleep-20261216-deploy-preflight/console.log`.
+The idle native owner was released without PMIC rail writes.
+ROMFS0 was confirmed **1048576 bytes**, with an existing valid image.
+Only ROMFS0 is approved for the source update; firmware/partitions, boot.py
+and play.py are unchanged. No sleep has occurred.
+
+#### Sleep ROMFS deployment — completed, RTC mask correction required
+
+`mpremote connect /dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0
+resume romfs --partition 0 deploy build/sleep-16.romfs` succeeded, then a
+targeted `exec` soft reset verified import from `/rom/lib/papercolor_sleep.py`
+and installed source SHA-256
+`df7ced8f0a2602a96ede2ffd0f7cc135a71f646d64eac53b4bf8d014b11634c9`.
+PMIC config remained `0x17`. The approved temporary guarded fixture was
+copied to previously absent `/main.py`; original boot.py/play.py unchanged.
+All three commands exited **0**; logs:
+`build/test-results/sleep-20261216-deploy/{deploy,verify,fixture}.log`.
+
+The owner caught an incorrect incidental `_CLEAR_ALARM` change from `0xB7`
+to `0xF7`: bit 6 is reserved, not another event flag. The pinned M5Unified
+RX8130 implementation explicitly uses `0xB7` to clear AF while retaining TF.
+Restored `0xB7` in source and its test expectations; the temporary `0xF7`
+image must be replaced before RTC alarm testing. No RTC alarm write or sleep
+has run on that image. W0C flags also make an unqualified read-modify-write
+unsafe against events arriving between the read and write.
+
+#### Corrected sleep image — deployed; first verification command failed
+
+The corrected host sources again passed **38 focused tests** and scoped ty.
+Source-only `build/sleep-16-fixed.romfs`, **68092 bytes**, SHA-256
+`b7e8293fa5003c6815e1b1e8b4f5e17117fc8c52300289c580898c9271c72c9c`,
+deployed successfully using the same explicit ROMFS0 command. Firmware was
+not changed. Host RX8130 source SHA-256:
+`e911ef5201f5b7a31a6841a295d69352e79ba8fbade3dac2e80916afb339756b`.
+Logs: `build/test-results/sleep-20261216-deploy-fixed/{deploy,verify}.log`.
+
+The follow-up `exec` tried `assert rx8130._CLEAR_ALARM == 0xB7` and exited
+**1** before its hash print:
+
+```text
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+AttributeError: 'module' object has no attribute '_CLEAR_ALARM'
+```
+
+MicroPython folds underscore-prefixed `const` names out of the module
+namespace; this is a bad verification probe, not evidence that the file
+was absent. Verify installed source identity instead. No RTC alarm write
+or sleep occurred in this failed verification.
+
+The replacement resume-only `exec` hashed `/rom/lib/rx8130.py` and `/main.py`
+and asserted the exact host hashes above; it also verified the sleep import
+path and empty retained RTC RAM. Exit **0**, log
+`build/test-results/sleep-20261216-source-verify/console.log`.
+The corrected RX8130 source and guarded fixture are confirmed installed.
+
+#### Timed sleep run 1 — entry completed; USB dropped, wake not yet collected
+
+Command: `mpremote connect
+/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume exec
+"import main; main.start('timer')"`.
+Same firmware and corrected ROMFS/source identities above. Deep sleep resets
+the USB device, so the upstream single-board runner cannot follow this phase;
+the approved guarded startup fixture and standard mpremote perform a two-phase
+check instead. No replacement host runner was added.
+Log: `build/test-results/sleep-20261216-timer-run1/enter.log`.
+Device output before transport loss:
+
+```text
+failed unmount: card readable/powered; panel BUSY preserved
+physical refresh finished; SD unmounted; audio muted/released
+entering timer fallback ms 2000
+```
+
+The injected unmount failure preserved a mounted/readable SD card, active
+native SD transport and the actual BUSY display rail. A successful retry
+finished physical refresh before display close; SD unmounted, speaker native
+I2S released without playback/capture, LEDs cleared, Grove closed.
+The host exited **1** on USB loss, not a passing wake result. Complete
+transport traceback:
+
+```text
+Traceback (most recent call last):
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/mpremote/main.py", line 622, in main
+    handler_func(state, args)
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/mpremote/commands.py", line 500, in do_exec
+    _do_execbuffer(state, args.expr[0], args.follow)
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/mpremote/commands.py", line 489, in _do_execbuffer
+    ret, ret_err = state.transport.follow(timeout=None, data_consumer=stdout_write_bytes)
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/mpremote/transport_serial.py", line 220, in follow
+    data = self.read_until(1, b"\x04", timeout=timeout, data_consumer=data_consumer)
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/mpremote/transport_serial.py", line 158, in read_until
+    if self.is_pty or self.serial.inWaiting() > 0:
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/serial/serialutil.py", line 594, in inWaiting
+    return self.in_waiting
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/serial/serialposix.py", line 549, in in_waiting
+    s = fcntl.ioctl(self.fd, TIOCINQ, TIOCM_zero_str)
+OSError: [Errno 5] Input/output error
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/jos/.local/bin/mpremote", line 10, in <module>
+    sys.exit(main())
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/mpremote/main.py", line 644, in main
+    do_disconnect(state)
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/mpremote/commands.py", line 89, in do_disconnect
+    state.transport.close()
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/mpremote/transport_serial.py", line 132, in close
+    raise er
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/mpremote/transport_serial.py", line 125, in close
+    self.serial.rts = False
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/serial/serialutil.py", line 463, in rts
+    self._update_rts_state()
+  File "/home/jos/.local/share/uv/tools/mpremote/lib/python3.12/site-packages/serial/serialposix.py", line 708, in _update_rts_state
+    fcntl.ioctl(self.fd, TIOCMBIC, TIOCM_RTS_str)
+OSError: [Errno 5] Input/output error
+```
+
+Only the separate resume-only collection of a valid retained PASS record with
+actual reset/wake causes can establish successful wake.
+
+Timed run 1 resume collection used the same explicit port with `resume exec`,
+checked unique ID, parsed `machine.RTC().memory()` and required the owner,
+mode/status, deep-sleep reset, timer wake, elapsed 1..5 seconds and removal of
+the dedicated SD file. Exit **0**, `...timer-run1/resume.log`:
+`status=PASS`, `reset=4` (DEEPSLEEP_RESET), `wake=4` (TIMER_WAKE),
+`elapsed=3` seconds, `file_created=False`, `rtc_armed=False`,
+`module=/rom/lib/papercolor_sleep.py`, PMIC config `23` (`0x17`) and
+route `[9,0,0,0,0]` restored. The guarded application automatically remounted
+SD, verified the persisted payload byte-for-byte, removed only its test file,
+read SHT40 (**22.906464 C / 46.519644% RH**) and blinked/cleared RGB.
+**Timed wake and real peripheral cleanup/SD retention passed.**
+
+For subsequent reset phases, installed mpremote's documented
+`exec --no-follow` avoids treating an expected USB disappearance as a host
+traceback. Its exit status only proves command submission; retained boot
+results must still independently establish wake.
+
+#### RTC wake run 1 — submitted
+
+Command: `mpremote connect
+/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume exec --no-follow
+"import main; main.start('rtc')"`.
+Submission exit **0**, log `build/test-results/sleep-20261216-rtc-run1/enter.log`.
+The guarded fixture snapshots RX8130 and PYG2 state in otherwise empty
+application-owned retained RAM before arming next-minute alarm and EXT0 GPIO7,
+with a 70000 ms fallback. No PMIC power-removal command is exposed or used.
+Wake must be collected independently; submission is not a pass.
+Meanwhile the combined dependent display/sleep/SD/PMIC/RTC host suite passed
+**51 cases** with bytecode writes disabled.
+
+RTC run 1 resume collection used the same explicit port and `resume exec`;
+it required the correct owner/mode, retained PASS status, DEEPSLEEP_RESET,
+EXT0_WAKE, a real AF alarm event, restored route and elapsed 1..65 seconds.
+Exit **0**, `...rtc-run1/resume.log`: `status=PASS`, `reset=4`, `wake=2`
+(EXT0_WAKE), **30 seconds elapsed**, `alarm_fired=True`, `rtc_armed=False`,
+original alarm `[128,129,18,4,0]`, original PMIC route `[9,0,0,0,0]` and
+config `0x17` restored. The resumed application imported the installed ROMFS
+sleep module, read SHT40 (**22.735558 C / 46.420464% RH**) and blinked/cleared
+RGB. **RTC IRQ wake passed; the 70-second fallback was not the wake source.**
+
+#### Button wake run 1 — submitted
+
+The owner confirmed readiness to physically press/release B after entry.
+Command: `mpremote connect
+/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1.0 resume exec --no-follow
+"import main; main.start('button')"`.
+Submission exit **0**, log
+`build/test-results/sleep-20261216-button-run1/enter.log`.
+Uses GPIO9/B EXT0 active-low and a 15000 ms fallback. No RTC alarm was armed;
+only an actual EXT0 wake is accepted, never expiration of the fallback.
+Physical observation and retained result remain to be collected.
+
+Button run 1 resume collection exited **0**, `...button-run1/resume.log`:
+retained `status=PASS`, `reset=4`, `wake=2` (EXT0), **6 seconds elapsed**,
+no RTC alarm event, original PMIC route/config restored, ROMFS sleep module
+imported, SHT40 read (**22.586022 C / 47.740368% RH**). Device-side button
+wake passed rather than the timer fallback.
+The owner correctly noted that the subsequent LED-observation question had
+not been announced before the test and requested a repeat. Do not invent a
+visual observation; retain this run and repeat with clear instructions.
+
+Button run 2 repeated the exact run 1 entry command and unchanged fixture,
+using `build/test-results/sleep-20261216-button-run2/enter.log`.
+Owner confirmed readiness after being told in advance to wait about five
+seconds, press/release B and watch for a brief green LED after wake.
+Submission exited **0**; this alone is not wake coverage.
+
+Button run 2 resume collection exited **0**, `...button-run2/resume.log`,
+requiring matching owner/mode, retained PASS status, DEEPSLEEP_RESET,
+EXT0_WAKE, elapsed <15 seconds and restored RTC/PMIC state.
+Actual: **2 seconds**, `reset=4`, `wake=2`, `alarm_fired=False`,
+`rtc_armed=False`, PMIC config `0x17`, route `[9,0,0,0,0]`, ROMFS import,
+SHT40 **22.746238 C / 48.222936% RH**. Owner confirmed physical B press/release
+but **did not see the LED**. Thus physical button wake and automatic app
+execution passed; no new visible-LED success is claimed.
+
+#### Interrupted RTC preparation run 1 — submitted
+
+Using the same explicit port, `resume exec --no-follow` loaded the guarded
+fixture, saved fresh alarm/PYG2 snapshots with `status=PREPARING` and
+`rtc_armed=True`, configured RTC wake and a next-minute alarm, then after
+200 ms called **ESP `machine.reset()`**, not an M5PM1 shutdown/reset command.
+Submission exited **0**; exact expression/log retained in
+`build/test-results/sleep-20261216-interrupted-run1/enter.log` and the session
+tool history. Expected boot result is a reported interrupted preparation,
+restored alarm/PYG2 state and working USB/I2C, not a sleep PASS.
+
+Interrupted run 1 resume collection exited **0**,
+`...interrupted-run1/resume.log`: expected retained `status=ERROR`,
+`error='interrupted sleep preparation'`, `rtc_armed=False`, actual current
+reset cause **2** (not deep sleep). Explicit assertions verified alarm and
+PYG2 snapshots restored byte-for-byte, PMIC config `0x17`, and live internal
+SHT40 (**24.6128 C / 45.750972% RH**). USB remained accessible.
+This is a passing **failure-recovery check**, not a passing sleep/wake run.
+Older `reset/wake/elapsed` fields inherited in this deliberately interrupted
+journal are not evidence of this reset; the collector used the actual
+`machine.reset_cause()` and explicit expected ERROR state.
+
+The owner clarified that the original 200 ms green indication was too brief.
+The unchanged wake tests above remain valid, but visual indication is being
+changed to **both LEDs steady green at component 16 for 2000 ms**, followed
+by clear and original rail restoration. No faster flash sequence is used.
+
+The revised fixture passed strict Ruff/scoped ty; the combined host suite
+passed **52 cases**, now including rollback after a partial PYG2 write
+failure. Final fixture SHA-256:
+`40f6cefcbec168840c22c200c9f4c66b4c2e415dae9d1c41f04fb1bf6aed5412`.
+After preserving the interrupted-run evidence, a targeted resume-only command
+verified the prior owned `/main.py` hash, expected ERROR journal and absence
+of armed RTC/test file, then cleared only this fixture's retained RAM.
+It exited **0**; copying the revised fixture over its identified temporary
+file also exited **0**. Logs:
+`build/test-results/sleep-20261216-indicator-install/{preflight,copy}.log`.
+No ROMFS or firmware change was needed for this test-only indication change.
+
+#### Clearer wake indication — device timing passed
+
+After the owner confirmed readiness to watch, a targeted `mpremote ... exec`
+soft reset verified the final fixture hash above and empty retained RAM,
+then directly called the same `main.indicate_wake(power)` used by resumed
+application code. Exit **0**, log
+`build/test-results/sleep-20261216-indicator-run1/console.log`:
+
+```text
+steady green duration ms 2000
+both LEDs cleared; original PMIC config 0x17
+```
+
+Required measured interval was **2000..2500 ms**, with both LEDs at steady
+green component 16 and exact PMIC restoration after clear. No button or
+sleep was involved in this isolated indication check. Visual confirmation
+is collected separately; timing alone does not establish visibility.
+
+The owner then confirmed **both green LEDs were clearly visible**.
+The final indication is accepted as steady and long enough; the original
+200 ms indication remains recorded as inadequate, not silently counted as
+an observed success.
+
+#### Sleep fixture removal and final host checks
+
+The final targeted resume-only command verified unique ID, exact owned
+`/main.py` hash and empty retained RTC RAM, then native
+`fs rm :main.py` removed **only** the temporary startup fixture.
+Exit **0**, `build/test-results/sleep-20261216-cleanup/remove.log`.
+Original boot.py/play.py were never replaced. Preserved original hashes:
+boot `16f5b4bcb120e9a032242b47967e649a0cc577b41939e81ef7d4b4da181bd17f`,
+play `5ea02e2077769833a77faba92441fff2600d9b389b156f906757f72b58c20d17`.
+
+Final formatting check passed for nine changed Python files; strict Ruff
+passed for the new sleep module, hardware fixture and touched host tests;
+legacy PMIC/RTC/SD modules passed with the documented existing UP031/BLE001
+exclusions only. Scoped ty, all **52 focused host cases**, and
+`git diff --check` passed. No skips or host failures remain in this selection.
+The installed corrected source-only ROMFS remains persistent; no firmware
+flash, PMIC power removal, IR transmission or microphone capture occurred.
+
+#### Final idle probe 1 — failed assertion, not accepted
+
+A targeted `mpremote ... exec` soft reset checked startup hashes, absence of
+the temporary main, empty retained RAM, restored PMIC/alarm fields and idle
+display/SD/audio. Exit **1**; log
+`build/test-results/sleep-20261216-final-idle/console.log`.
+It printed the correct runtime/build, then:
+
+```text
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+AssertionError:
+```
+
+The one-line collector did not label its assertions, so the failing field is
+not yet localized. This probe is not a pass; inspect only the specific
+expected state/hash fields before any corrective action.
+
+The labeled read-only diagnostic exited **0**,
+`build/test-results/sleep-20261216-final-diagnostic/console.log`.
+Startup hashes matched, temporary main was absent, retained RAM empty,
+PMIC config `0x17`, RTC flags `0x25`, alarm fields `808112/04/00`,
+display/SD closed and audio GPIO45/46 both zero. The failing comparison was
+the **whole** PMIC GPIO-mode snapshot: route bytes now `0000000000` instead
+of `0900000000` after the final soft reset. Only unrelated PYG0/PYG3 direction
+bits differ; every PYG2-owned mode/pull/function/wake/edge field is restored.
+The sleep API deliberately restores only its owned fields. Do not force
+unrelated peripheral directions back to an earlier snapshot merely to satisfy
+an over-broad collector. Final verification must check the documented PYG2
+masks, while retaining this whole-register difference explicitly.
+
+Final idle probe 2 used the same explicit port, `resume run /dev/stdin` and
+labeled assertions for each owned-field invariant. Exit **0**, log
+`build/test-results/sleep-20261216-final-idle2/console.log`:
+
+```text
+startup hashes unchanged; temporary main absent; RTC retained RAM empty
+owned PYG2 fields and RTC alarm restored; PMIC config 0x17
+native display/SD closed; audio rail/amp off; ROMFS imports persist
+RTC flags 0x25 clock (2026, 12, 16, 2, 23, 24, 1, 0)
+```
+
+Final acceptance: timed, RTC-alarm and physical button wakes resumed actual
+ROMFS application code; SD payload survived sleep, panel completion preceded
+close, failed unmount retained a usable card, interrupted RTC setup reported
+its cause and restored owned state. Final steady-green indication was measured
+at 2000 ms and visually confirmed. Baseline boot/play files are unchanged,
+the temporary main and retained journal are gone, and the original alarm and
+PYG2 fields are restored. The later unrelated PYG0/PYG3 direction difference
+above remains recorded, not silently rewritten or claimed unchanged.
+No PMIC power-removal, current-consumption or optional frontend sleep
+qualification is claimed.

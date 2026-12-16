@@ -1,9 +1,10 @@
+# SPDX-License-Identifier: MIT
+
 import importlib.util
 import sys
 import types
 import unittest
 from pathlib import Path
-
 
 MODULE_PATH = Path(__file__).parents[2] / "romfs" / "lib" / "rx8130.py"
 
@@ -131,9 +132,7 @@ class RX8130Tests(unittest.TestCase):
         )
         self.assertEqual(self.bus.registers[self.module.REG_EXTENSION], 0xA8)
         self.assertEqual(self.bus.registers[self.module.REG_CONTROL0], 0x09)
-        control_writes = [
-            value[0] for _, reg, value in self.bus.writes if reg == self.module.REG_CONTROL0
-        ]
+        control_writes = [value[0] for _, reg, value in self.bus.writes if reg == self.module.REG_CONTROL0]
         self.assertEqual(control_writes, [0x09])
 
     def test_clear_alarm_preserves_other_control_bits(self):
@@ -147,6 +146,23 @@ class RX8130Tests(unittest.TestCase):
             b"\x80\x80\x80",
         )
         self.assertEqual(self.bus.registers[self.module.REG_FLAG], 0xB7)
+
+    def test_alarm_restore_preserves_unrelated_fields_and_clears_only_alarm_flag(self):
+        self.bus.registers.update({0x17: 0x12, 0x18: 0x06, 0x19: 0x80, 0x1C: 0xA8, 0x1E: 0x01})
+        state = self.rtc.alarm_state()
+        self.rtc.set_alarm(minute=13)
+        self.bus.registers[0x1C] |= 0x02
+        self.bus.registers[0x1E] |= 0x10
+        self.rtc.restore_alarm(state)
+        self.assertEqual(self.rtc.alarm_state(), b"\x12\x06\x80\xaa\x11")
+        self.assertEqual(self.bus.registers[0x1D], 0xB7)
+        self.assertNotIn(0x1F, (reg for _, reg, _ in self.bus.writes))
+
+    def test_pending_alarm_is_not_silently_discarded_by_snapshot(self):
+        self.bus.registers[0x1D] = self.module.FLAG_ALARM
+        with self.assertRaisesRegex(RuntimeError, "pending RTC alarm"):
+            self.rtc.alarm_state()
+        self.assertEqual(self.bus.writes, [])
 
     def test_alarm_rejects_date_and_weekday_together(self):
         with self.assertRaisesRegex(ValueError, "date or weekday"):
