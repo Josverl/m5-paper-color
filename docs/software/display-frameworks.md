@@ -307,9 +307,11 @@ records composition, clipping, callbacks, keypad selection, concurrent SD,
 coalescing, unchanged-content checks and a discovered soft-reset regression.
 New human visual/physical-button checks remain in whole-profile `.23`.
 Compatible declarations for the pinned native LVGL API are unavailable;
-optional Python `ty check` is not clean. No fake replacement stubs or
-suppression annotations are supplied. Treat this profile as experimental,
-not fully qualified.
+optional Python `ty check` is not clean. On 2026-12-16 the project owner
+accepted this documented external-binding typing limitation for `.22`;
+it is not a successful type check. No fake replacement stubs or suppression
+annotations are supplied. The profile remains experimental until whole-profile
+qualification `.23`, including human visual and physical-button checks.
 
 Restore the native-only firmware and a separately built baseline ROMFS to
 remove LVGL completely. Neither optional Python profile is copied into baseline

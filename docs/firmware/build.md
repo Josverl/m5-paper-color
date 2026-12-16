@@ -460,8 +460,10 @@ Current build hashes, sizes, physical rendering results and preserved failed
 soft-reset evidence are in the authoritative
 [adapter report](testing.md#optional-lvgl-flush-adapter-qualification-2026-12-16).
 The older comparison above is historical build-gate evidence, not the identity
-of these newer images. Optional Python typing and whole-profile human checks
-remain outstanding; compilation alone does not close those gates.
+of these newer images. Optional Python typing still fails on absent external
+LVGL declarations; the project owner accepted that documented limitation for
+`.22` on 2026-12-16. Whole-profile human checks remain in `.23`;
+compilation alone does not qualify them.
 
 ## Updating the pinned source
 

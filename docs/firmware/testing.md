@@ -814,7 +814,7 @@ Runtime results and unresolved typing/whole-profile checks are separated below.
 | Native tile copy build | Final native-only and optional builds passed |
 | Profile Ruff formatting/lint | Passed |
 | Native API stub and shared host builder ty | Passed |
-| Full optional LVGL Python ty | Blocked by absent compatible LVGL binding type declarations |
+| Full optional LVGL Python ty | Fails on absent external declarations; owner accepted the documented limitation on 2026-12-16 |
 | Missing optional backend | Expected ImportError; baseline imports and closed owner preserved |
 | Native tile / physical LVGL dashboard qualification | Run 1 passed; run 2 exposed a soft-reset failure; fixed run 3 passed five cases |
 | Subsequent VM reset / offscreen binding | Run 4 passed all existing fixture assertions |
@@ -1255,3 +1255,18 @@ with yields, use the existing timestamped Buttons API where appropriate, or
 investigate the native start/upload phases. None was silently adopted here.
 There is no production before/after speedup or extra memory cost to claim;
 the repeated measurements complete the task without speculative optimization.
+
+### LVGL acceptance decision, 2026-12-16
+
+The project owner explicitly accepted the external LVGL native-binding typing
+limitation after the runtime results above. `.22` can therefore close against
+implementation commit `e077014` and its five passing native/LVGL cases,
+subsequent offscreen/soft-reset fixture, two native-only regression cases and
+20 host cases. This decision changes no source, firmware, ROMFS or test result;
+no repeated hardware run is implied.
+
+The optional Python check still has 30 missing API-declaration diagnostics.
+Those are not suppressed, replaced by fabricated stubs or counted as passes.
+Whole-profile `.23` still requires its remaining integration cycles and actual
+human visual/button observations. User availability for those observations is
+now confirmed, but availability is not advance verification.
